@@ -5,7 +5,7 @@
   // Normalized to lowercase, punctuation stripped, single spaces.
   const NATURE_INDEX_ENTRIES = Object.freeze([
     // Multidisciplinary
-    { name: "Nature", aliases: ["nature", "nature london", "nature portfolio", "nature online"] },
+    { name: "Nature", aliases: ["nature", "nature london", "nature online"] },
     { name: "Science", aliases: ["science", "sci", "science new york n y", "science aaas", "science online"] },
     { name: "Nature Communications", aliases: ["nature communications", "nat commun", "nat commun."] },
     { name: "Science Advances", aliases: ["science advances", "sci adv", "sci adv."] },
@@ -59,7 +59,7 @@
     { name: "American Journal of Human Genetics", aliases: ["american journal of human genetics", "am j hum genet", "ajhg"] },
     { name: "Cancer Cell", aliases: ["cancer cell"] },
     { name: "Cancer Research", aliases: ["cancer research", "cancer res"] },
-    { name: "Cell", aliases: ["cell", "cell press"] },
+    { name: "Cell", aliases: ["cell"] },
     { name: "Cell Host & Microbe", aliases: ["cell host and microbe", "cell host & microbe", "cell host microbe"] },
     { name: "Cell Metabolism", aliases: ["cell metabolism", "cell metab"] },
     { name: "Cell Stem Cell", aliases: ["cell stem cell"] },
@@ -159,6 +159,11 @@
     /\bcell biology international\b/,
     /\bcell and bioscience\b/,
     /\bstem cell reports\b/,
+    /\bcell reports\b/,
+    /\bcell press\b/,
+    /\bnature portfolio\b/,
+    /\bnature reviews\b/,
+    /\bnat rev\b/,
     /\bengineering geology\b/,
     /\beconomic geology\b/,
     /\bmarine geology\b/,
@@ -169,7 +174,23 @@
     /\binformation sciences?\b/,
     /\bsocial sciences?\b/,
     /\bbreast cancer research\b/,
+    /\bclinical cancer research\b/,
+    /\bmolecular cancer research\b/,
+    /\btranslational cancer research\b/,
+    /\bcancer research communications\b/,
     /\bjournal of cancer research and clinical oncology\b/,
+    /\bjournal of analytical chemistry\b/,
+    /\btrends in analytical chemistry\b/,
+    /\breviews in analytical chemistry\b/,
+    /\binorganic chemistry communications\b/,
+    /\binorganic chemistry frontiers\b/,
+    /\bjournal of inorganic chemistry\b/,
+    /\bphysical review applied\b/,
+    /\bphysical review research\b/,
+    /\bphysical review materials\b/,
+    /\bphysical review fluids\b/,
+    /\bphysical review accelerators\b/,
+    /\bphysical review special topics\b/,
     /\bplos one\b/,
     /\bnature and science\b/,
     /\bnature publishing group\b/,
@@ -266,20 +287,24 @@
     }
 
     // 5. For longer multi-word journals (e.g. "Physical Review Letters (PRL)"):
-    // Check if the venue contains a multi-word canonical title with boundary
+    // Require whole-phrase match from the start (optionally after "the "),
+    // allowing only trailing volume/year digits or known aliases/abbreviations of the same entry.
     for (const entry of NATURE_INDEX_ENTRIES) {
       const canonicalClean = normalizeJournalName(entry.name);
-      // Skip single-word to avoid loose substring matching
       if (!canonicalClean.includes(" ")) continue;
 
-      if (clean.includes(canonicalClean)) {
-        return { matched: true, canonicalName: entry.name, matchedQuery: clean };
-      }
+      const normalizedAliases = entry.aliases
+        .map(alias => normalizeJournalName(alias))
+        .filter(Boolean);
+      const candidates = [canonicalClean, ...normalizedAliases.filter(a => a.includes(" ") && a.length >= 6)];
 
-      for (const alias of entry.aliases) {
-        const aliasClean = normalizeJournalName(alias);
-        // Only allow multi-word aliases with length >= 6 for substring matching
-        if (aliasClean.includes(" ") && aliasClean.length >= 6 && clean.includes(aliasClean)) {
+      for (const candidate of candidates) {
+        const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const prefixRe = new RegExp(`^(?:the\\s+)?${escaped}(?:\\s+(.*))?$`);
+        const match = clean.match(prefixRe);
+        if (!match) continue;
+        const suffix = (match[1] || "").trim();
+        if (!suffix || /^\d[\d\s]*$/.test(suffix) || normalizedAliases.includes(suffix)) {
           return { matched: true, canonicalName: entry.name, matchedQuery: clean };
         }
       }

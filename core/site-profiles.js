@@ -32,14 +32,16 @@
     let host = String(hostname || "").toLowerCase().trim();
     if (!host) return "";
 
-    const isProxy = /[\w-]+\.(?:ezproxy|libproxy|proxy|idm\.oclc\.org|vpn)\b/i.test(host) ||
-                    /-(?:com|org|net|gov|edu|ac-uk|co-uk|cn|jp)(?:-[sp])?\b/i.test(host);
+    const tldGroup = "go-jp|ac-jp|ac-uk|co-uk|edu-cn|org-cn|com-cn|gov-cn|com|org|net|gov|edu|jp|cn|de|nl|io|press|ch|fr|es|it|br|au|ca|info|int";
+    const isProxy = /[\w-]+\.(?:ezproxy|libproxy|proxy|idm\.oclc\.org|vpn|webvpn)\b/i.test(host) ||
+                    new RegExp(`-(?:${tldGroup})(?:-[sp])?\\.`, "i").test(host);
     if (!isProxy) return host;
 
     // Pattern 1: Hyphenated host with optional WebVPN -s/-p suffix:
     // e.g. "www-sciencedirect-com.libproxy.ucl.ac.uk" -> "www.sciencedirect.com"
     // "link-springer-com-s.vpn.bupt.edu.cn" -> "link.springer.com"
-    const hyphenMatch = host.match(/^([a-z0-9-]+)-(com|org|net|gov|edu|ac-uk|co-uk|jp|cn)(?:-[sp])?\b/i);
+    // "www-jstage-jst-go-jp.vpn.univ.edu.cn" -> "www.jstage.jst.go.jp"
+    const hyphenMatch = host.match(new RegExp(`^([a-z0-9-]+)-(${tldGroup})(?:-[sp])?\\b`, "i"));
     if (hyphenMatch) {
       const sub = hyphenMatch[1].replace(/-/g, ".");
       const tld = hyphenMatch[2].replace(/-/g, ".");
@@ -49,7 +51,7 @@
     // Pattern 2: Suffix/Dot-based host before proxy domain:
     // e.g. "www.sciencedirect.com.ezproxy.stanford.edu" -> "www.sciencedirect.com"
     // "link.springer.com.idm.oclc.org" -> "link.springer.com"
-    const dotMatch = host.match(/^([a-z0-9.-]+\.(?:com|org|net|gov|edu|ac\.uk|co\.uk|jp|cn|de|fr|io|press|nl))(?:\.(?:ezproxy|libproxy|proxy|vpn|idm\.oclc\.org)\b|\.[a-z0-9-]+\.(?:edu|ac\.uk|edu\.cn))/i);
+    const dotMatch = host.match(/^([a-z0-9.-]+\.(?:go\.jp|ac\.jp|ac\.uk|co\.uk|edu\.cn|org\.cn|com\.cn|gov\.cn|com|org|net|gov|edu|jp|cn|de|fr|io|press|nl|ch|es|it|br|au|ca|info|int))(?:\.(?:ezproxy|libproxy|proxy|vpn|webvpn|idm\.oclc\.org)\b|\.[a-z0-9-]+\.(?:edu|ac\.uk|edu\.cn|ac\.jp))/i);
     if (dotMatch) {
       return dotMatch[1];
     }
@@ -208,12 +210,12 @@
       context => profileWithDoi("nature", context, [pdfCandidate(`${context.url.origin}${context.path}.pdf`, "publisher-rule:nature", "Nature article URL maps to .pdf", 98)]));
 
     add("springer",
-      ({ host, path }) => (host.includes("springer.com") || host.includes("springerlink.com")) && /^\/article\/10\./i.test(path),
+      ({ host, path }) => (host.includes("springer.com") || host.includes("springerlink.com")) && /^\/(?:article|chapter|protocol|referenceworkentry)\/10\./i.test(path),
       context => {
-        const articleDoi = decodeURIComponent(context.path.replace(/^\/article\//i, ""));
+        const articleDoi = decodeURIComponent(context.path.replace(/^\/(?:article|chapter|protocol|referenceworkentry)\//i, ""));
         return baseProfile("springer", context.url.href, {
           doiCandidates: [doiFromText(articleDoi)].filter(Boolean),
-          pdfCandidates: [pdfCandidate(`${context.url.origin}/content/pdf/${articleDoi}.pdf`, "publisher-rule:springer", "Springer DOI article URL maps to content/pdf", 92)]
+          pdfCandidates: [pdfCandidate(`${context.url.origin}/content/pdf/${articleDoi}.pdf`, "publisher-rule:springer", "Springer DOI URL maps to content/pdf", 92)]
         });
       });
 
@@ -279,8 +281,18 @@
       context => profileWithDoi("pmlr", context, [pdfCandidate(`${context.url.origin}${context.path.replace(/\.html$/i, ".pdf")}`, "publisher-rule:pmlr", "PMLR paper page maps to .pdf", 97)]));
 
     add("neurips",
-      ({ host, path }) => host.includes("papers.nips.cc") && /-Abstract-Conference\.html$/i.test(path),
-      context => profileWithDoi("neurips", context, [pdfCandidate(`${context.url.origin}${context.path.replace(/-Abstract-Conference\.html$/i, "-Paper-Conference.pdf")}`, "publisher-rule:neurips", "NeurIPS abstract page maps to conference PDF", 97)]));
+      ({ host, path }) => (host.includes("papers.nips.cc") || host.includes("proceedings.neurips.cc")) && /-Abstract(?:-Conference|-Datasets_and_Benchmarks)?\.html$/i.test(path),
+      context => {
+        const directPdfPath = context.path.replace(/-Abstract(-Conference|-Datasets_and_Benchmarks)?\.html$/i, "-Paper$1.pdf");
+        const filePdfPath = directPdfPath.replace(/\/hash\//i, "/file/");
+        const candidates = [
+          pdfCandidate(`${context.url.origin}${filePdfPath}`, "publisher-rule:neurips", "NeurIPS abstract page maps to conference PDF", 97)
+        ];
+        if (filePdfPath !== directPdfPath) {
+          candidates.push(pdfCandidate(`${context.url.origin}${directPdfPath}`, "publisher-rule:neurips", "NeurIPS direct abstract-to-paper PDF route", 95));
+        }
+        return profileWithDoi("neurips", context, candidates);
+      });
 
     add("cvf",
       ({ host, path }) => host.includes("openaccess.thecvf.com") && /\/html\/[^/]+\.html$/i.test(path),
@@ -385,15 +397,77 @@
         });
       });
 
-    const metadataDrivenHosts = [
+    add("europepmc",
+      ({ host }) => host.includes("europepmc.org"),
+      context => {
+        const candidates = [];
+        if (/\/article\/(?:PMC|MED)\//i.test(context.path)) {
+          candidates.push(pdfCandidate(`${context.url.origin}${context.path.replace(/\/$/, "")}?pdf=render`, "publisher-rule:europepmc", "Europe PMC article maps to ?pdf=render", 91));
+        }
+        return profileWithDoi("europepmc", context, candidates);
+      });
+
+    add("osf",
+      ({ host }) => host.includes("osf.io"),
+      context => {
+        const osfId = context.path.match(/^\/(?:preprints\/[^/]+\/)?([a-z0-9]{5})\/?$/i)?.[1];
+        const candidates = osfId
+          ? [pdfCandidate(`${context.url.origin}/${osfId}/download`, "publisher-rule:osf", "OSF item maps to /download", 90)]
+          : [];
+        return profileWithDoi("osf", context, candidates);
+      });
+
+    add("cshlp",
+      ({ host }) => host.includes("cshlp.org") || host.includes("genome.org") || host.includes("genesdev.org") || host.includes("rnajournal.org"),
+      context => {
+        const candidates = /\/content\//i.test(context.path)
+          ? [pdfCandidate(`${context.url.origin}${context.path.replace(/(?:\.full|\.short)?\/?$/i, "")}.full.pdf`, "publisher-rule:cshlp", "CSHLP content URL maps to .full.pdf", 93)]
+          : [];
+        return profileWithDoi("cshlp", context, candidates);
+      });
+
+    add("jmlr",
+      ({ host }) => host.includes("jmlr.org"),
+      context => {
+        const match = context.path.match(/\/papers\/v(\d+)\/([^/]+)\.html$/i);
+        const candidates = match
+          ? [
+              pdfCandidate(`${context.url.origin}/papers/volume${match[1]}/${match[2]}/${match[2]}.pdf`, "publisher-rule:jmlr", "JMLR paper page maps to volume PDF", 96),
+              pdfCandidate(`${context.url.origin}${context.path.replace(/\.html$/i, ".pdf")}`, "publisher-rule:jmlr", "JMLR direct .pdf route", 92)
+            ]
+          : [];
+        return profileWithDoi("jmlr", context, candidates);
+      });
+
+    add("ijcai",
+      ({ host, path }) => host.includes("ijcai.org") && /\/proceedings\/\d{4}\/\d+/i.test(path),
+      context => {
+        const m = context.path.match(/\/proceedings\/(\d{4})\/(\d+)/i);
+        const candidates = m
+          ? [pdfCandidate(`${context.url.origin}/proceedings/${m[1]}/${m[2].padStart(4, "0")}.pdf`, "publisher-rule:ijcai", "IJCAI proceedings URL maps to .pdf", 94)]
+          : [];
+        return profileWithDoi("ijcai", context, candidates);
+      });
+
+    const pureMetadataHosts = [
       ["oup", "oup.com"], ["cambridge", "cambridge.org"], ["zenodo", "zenodo.org"],
-      ["figshare", "figshare.com"], ["osf", "osf.io"], ["europepmc", "europepmc.org"],
-      ["scielo", "scielo."], ["doaj", "doaj.org"], ["copernicus", "copernicus.org"],
-      ["bmj", "bmj.com"], ["karger", "karger.com"], ["siam", "siam.org"],
-      ["worldscientific", "worldscientific.com"], ["spie", "spiedigitallibrary.org"],
-      ["projecteuclid", "projecteuclid.org"], ["annualreviews", "annualreviews.org"]
+      ["figshare", "figshare.com"], ["scielo", "scielo."], ["doaj", "doaj.org"],
+      ["projecteuclid", "projecteuclid.org"], ["jama", "jamanetwork.com"],
+      ["aacr", "aacrjournals.org"], ["rupress", "rupress.org"], ["jci", "jci.org"],
+      ["optica", "optica.org"], ["aaai", "aaai.org"]
     ];
-    metadataDrivenHosts.forEach(([id, hostname]) => add(id,
+    pureMetadataHosts.forEach(([id, hostname]) => add(id,
+      ({ host }) => host.includes(hostname),
+      context => profileWithDoi(id, context, [])));
+
+    const literatumDoiHosts = [
+      ["copernicus", "copernicus.org"], ["karger", "karger.com"], ["siam", "siam.org"],
+      ["worldscientific", "worldscientific.com"], ["spie", "spiedigitallibrary.org"],
+      ["annualreviews", "annualreviews.org"], ["nejm", "nejm.org"],
+      ["aha", "ahajournals.org"], ["asm", "asm.org"], ["physiology", "physiology.org"],
+      ["royalsociety", "royalsocietypublishing.org"]
+    ];
+    literatumDoiHosts.forEach(([id, hostname]) => add(id,
       ({ host }) => host.includes(hostname),
       context => profileWithDoi(id, context, genericDoiPdfCandidates(context, { id, score: 84 }))));
 
@@ -418,7 +492,7 @@
       ]));
 
     add("biomedcentral",
-      ({ host, path }) => host.includes("biomedcentral.com") && /\/articles\//i.test(path),
+      ({ host, path }) => (host.includes("biomedcentral.com") || host.includes("springeropen.com")) && /\/articles\//i.test(path),
       context => {
         const candidates = [];
         if (context.doi) {
@@ -430,23 +504,23 @@
       });
 
     add("cell",
-      ({ host, path }) => host.includes("cell.com") && (/\/fulltext\//i.test(path) || /\/pdf\//i.test(path)),
+      ({ host, path }) => host.includes("cell.com") && (/\/(?:fulltext|abstract|pdf|pdfExtended)\//i.test(path)),
       context => {
-        const pii = context.path.match(/\/fulltext\/([^/?#]+)/i)?.[1] || context.path.match(/\/pdf\/([^/?#]+)\.pdf/i)?.[1] || "";
+        const pii = context.path.match(/\/(?:fulltext|abstract|pdfExtended)\/([^/?#]+)/i)?.[1] || context.path.match(/\/pdf\/([^/?#]+)\.pdf/i)?.[1] || "";
         const candidates = [];
         if (pii) {
           candidates.push(pdfCandidate(`${context.url.origin}/action/showPdf?pii=${pii}`, "publisher-rule:cell", "Cell Press PII maps to showPdf", 95));
-          candidates.push(pdfCandidate(`${context.url.origin}${context.path.replace(/\/fulltext\//i, "/pdf/")}.pdf`, "publisher-rule:cell", "Cell Press fulltext maps to /pdf/", 93));
+          candidates.push(pdfCandidate(`${context.url.origin}${context.path.replace(/\/(?:fulltext|abstract|pdfExtended)\//i, "/pdf/")}.pdf`, "publisher-rule:cell", "Cell Press article maps to /pdf/", 93));
         }
         return profileWithDoi("cell", context, candidates);
       });
 
     add("thelancet",
-      ({ host, path }) => host.includes("thelancet.com") && (/\/article\/PII/i.test(path) || /\/fulltext/i.test(path)),
+      ({ host, path }) => host.includes("thelancet.com") && (/\/article\/PII/i.test(path) || /\/(?:fulltext|abstract)/i.test(path)),
       context => {
         const piiMatch = context.path.match(/\/article\/PII([^/?#]+)/i);
         const candidates = [
-          pdfCandidate(`${context.url.origin}${context.path.replace(/\/fulltext\/?$/i, "/pdf")}`, "publisher-rule:thelancet", "The Lancet fulltext maps to /pdf", 95)
+          pdfCandidate(`${context.url.origin}${context.path.replace(/\/(?:fulltext|abstract)\/?$/i, "/pdf")}`, "publisher-rule:thelancet", "The Lancet article maps to /pdf", 95)
         ];
         if (piiMatch) {
           const rawPii = piiMatch[1];

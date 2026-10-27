@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.0.9 - 2026-10-27
+
+### Added & Fixed
+- Wire `siteProfile.metadataSelectors` into `extractPageMetadata()` (`content/journal.js`) and unify `hasAcademicMetadata()` with resolved site profiles so CNKI, Wanfang, PubMed, eLife (`elifesciences.org`), and conference repositories work reliably even without Highwire `<meta>` tags.
+- Eliminate Nature Index (`core/nature-index.js`) false positives on derivative titles (*Physical Review Applied*, *Inorganic Chemistry Frontiers*, *Clinical Cancer Research*, *Journal of Analytical Chemistry*, *Nat. Rev. Mol. Cell Biol.*) and publisher umbrella names (*Nature Portfolio*, *Cell Press*).
+- Expand publisher and conference PDF adapters (`core/site-profiles.js`, `manifest.json`) for Springer chapters/protocols, SpringerOpen, `proceedings.neurips.cc` (including `/hash/` → `/file/` and Datasets & Benchmarks routes), Cell/Lancet `/abstract/` routes, EuropePMC (`?pdf=render`), OSF (`/download`), CSHLP (`.full.pdf`), JMLR, IJCAI, NEJM, AHA, ASM, Physiology, and Royal Society, while removing bogus `/doi/pdf/` probes from non-Literatum repositories (`zenodo`, `figshare`, `oup`, `cambridge`).
+- Add international academic TLD and `webvpn` subdomain normalization to `normalizeProxyHost()`, sanitize author affiliation footnotes/ORCIDs with DOM fallback, and hook `window.navigation` plus bounded delayed boot checks for SPA article pages.
+
 ## v4.0.8 - 2026-10-27
 
 ### Fixed

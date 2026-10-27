@@ -1091,11 +1091,12 @@
     });
     if (hasMetaTags || getJsonLdArticle()) return true;
 
-    // 3. Fallback: known academic publisher domain AND specific article indicators
+    // 3. Fallback: known academic publisher domain OR active siteProfile AND specific article indicators
+    const siteProfile = getCurrentSiteProfile();
     const academicDomains = [
       "nature.com", "science.org", "sciencedirect.com", "springer.com", "springerlink.com",
-      "wiley.com", "onlinelibrary.wiley.com", "pubs.acs.org", "ieee.org", "ieeexplore.ieee.org",
-      "arxiv.org", "biorxiv.org", "medrxiv.org", "cell.com", "thelancet.com",
+      "springeropen.com", "wiley.com", "onlinelibrary.wiley.com", "pubs.acs.org", "ieee.org",
+      "ieeexplore.ieee.org", "arxiv.org", "biorxiv.org", "medrxiv.org", "cell.com", "thelancet.com",
       "plos.org", "journals.plos.org", "mdpi.com", "frontiersin.org", "tandfonline.com",
       "sagepub.com", "oup.com", "academic.oup.com", "cambridge.org", "rsc.org",
       "aps.org", "journals.aps.org", "pnas.org", "jbc.org", "aip.org",
@@ -1108,31 +1109,37 @@
       "ametsoc.org", "worldscientific.com", "jto.org", "jci.org", "jps.jp",
       "biomedcentral.com", "ncbi.nlm.nih.gov", "pubmed.ncbi.nlm.nih.gov",
       "pmc.ncbi.nlm.nih.gov", "jstor.org", "projecteuclid.org", "muse.jhu.edu",
-      "elife.org", "peerj.com", "f1000research.com", "ssrn.com", "researchsquare.com",
-      "preprints.org", "chemrxiv.org", "eartharxiv.org", "zenodo.org", "figshare.com",
-      "osf.io", "doaj.org", "scielo.org", "redalyc.org", "europepmc.org",
+      "elifesciences.org", "elife.org", "peerj.com", "f1000research.com", "ssrn.com",
+      "researchsquare.com", "preprints.org", "chemrxiv.org", "eartharxiv.org", "zenodo.org",
+      "figshare.com", "osf.io", "doaj.org", "scielo.org", "redalyc.org", "europepmc.org",
       "siam.org", "ams.org", "maa.org", "edpsciences.org", "cshlp.org",
       "microbiologyresearch.org", "genetics.org", "rupress.org", "portlandpress.com",
       "brill.com", "mitpressjournals.org", "journals.uchicago.edu", "ucpress.edu",
-      "allenpress.com", "ingentaconnect.com", "cabi.org", "ajol.info"
+      "allenpress.com", "ingentaconnect.com", "cabi.org", "ajol.info",
+      "openreview.net", "aclanthology.org", "proceedings.mlr.press", "papers.nips.cc",
+      "proceedings.neurips.cc", "openaccess.thecvf.com", "jmlr.org", "ijcai.org",
+      "aaai.org", "semanticscholar.org", "researchgate.net", "cnki.net", "wanfangdata.com.cn"
     ];
 
-    const isAcademicHost = academicDomains.some(domain => host.includes(domain));
+    const isAcademicHost = (siteProfile && siteProfile.id !== "unknown") ||
+                           academicDomains.some(domain => host.includes(domain));
     if (!isAcademicHost) return false;
 
-    // Must have at least one article-related URL path segment, DOI pattern, or DOM abstract container
+    // Must have at least one article-related URL path segment, DOI pattern, or DOM abstract/title container
     const articleKeywords = [
       "/article", "/doi", "/abs", "/pdf", "/content", "/document",
       "/pubmed", "/pmc", "/journal", "/pii/", "/fulltext", "/download", "/pdf/", "/epdf/",
       "/reader", "/view", "/record", "/chapter", "/proceedings", "/paper", "/preprint",
-      "/articles/", "/article-pdf/", "/stamp/", "/stable/", "/core/journals/"
+      "/articles/", "/article-pdf/", "/stamp/", "/stable/", "/core/journals/",
+      "/kcms", "/periodical", "/publication/", "/forum", "/protocol/"
     ];
-    const hasArticleKeyword = articleKeywords.some(kw => path.includes(kw));
+    const hasArticleKeyword = articleKeywords.some(kw => path.includes(kw)) ||
+                              Boolean(siteProfile?.pdfCandidates?.length);
 
     const doiRegex = /\b10\.\d{4,9}\/[-._;()/:a-z0-9]+\b/i;
     const hasDoiInUrl = doiRegex.test(window.location.href);
 
-    const hasAbstractEl = !!document.querySelector(".abstract, [class*='abstract'], #abstract, article.abstract, .abstract-content, #abstract-content");
+    const hasAbstractEl = !!document.querySelector(".abstract, [class*='abstract'], #abstract, article.abstract, .abstract-content, #abstract-content, #ChDivSummary, .wx-tit, .detailTitle");
 
     return isCurrentPdfSurface() || hasArticleKeyword || hasDoiInUrl || hasAbstractEl;
   }
@@ -1270,6 +1277,35 @@
     return inferPublisherPdfUrlFromCurrentPage() || "";
   }
 
+  function extractProfileSelectorValues(siteProfile, fieldName) {
+    const selectors = siteProfile?.metadataSelectors;
+    if (!Array.isArray(selectors)) return [];
+    const results = [];
+    for (const rule of selectors) {
+      if (!rule || typeof rule !== "object" || String(rule.name || "").toLowerCase() !== fieldName.toLowerCase() || !rule.selector) {
+        continue;
+      }
+      for (const el of querySelectorAllSafe(rule.selector).slice(0, 32)) {
+        const val = (el.getAttribute?.("content") || el.getAttribute?.("href") || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (val) results.push(val);
+      }
+    }
+    return results;
+  }
+
+  function cleanAuthorName(raw) {
+    const text = String(raw || "")
+      .replace(/https?:\/\/orcid\.org\/\S+/gi, "")
+      .replace(/[\u00B9\u00B2\u00B3\u2070-\u2079†‡*§¶]+/g, "")
+      .replace(/\s+\d+(?:\s*,\s*\d+)*\s*$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text || text.length > 100 || /^(?:and|et al\.?|author|authors|correspondence|email)$/i.test(text)) {
+      return "";
+    }
+    return text;
+  }
+
   // Dublin Core & Highwire standard academic metadata extraction
   function extractPageMetadata() {
     const jsonLdArticle = getJsonLdArticle();
@@ -1294,9 +1330,11 @@
       "article:doi", "doi", "rft.doi"
     ];
     const canonicalUrl = document.querySelector('link[rel="canonical"]')?.href || "";
+    const profileDoiValues = extractProfileSelectorValues(siteProfile, "doi");
     const doiEvidence = window.PaperPilotCore.metadata.selectDoiEvidence([
       {source:"doi-metadata",priority:100,values:getMetaCandidates(doiMetaNames),authoritative:true},
       {source:"article-jsonld",priority:90,values:extractJsonLdDoi(jsonLdArticle),authoritative:true},
+      {source:"profile-selector",priority:85,values:profileDoiValues,authoritative:true},
       {source:"page-route",priority:80,values:[...(siteProfile?.doiCandidates || []),window.location.href]},
       {source:"canonical-route",priority:80,values:canonicalUrl},
       {source:"generic-identifier-metadata",priority:70,values:getMetaCandidates(["eprints.id_number","dc.identifier","rft_id","dc.identifier.uri"]),authoritative:true}
@@ -1308,7 +1346,7 @@
       "citation_title", "dc.title", "prism.title", "og:title", "twitter:title",
       "bepress_citation_title", "eprints.title", "wkhealth_title", "rft.atitle",
       "DC.Title", "dc.Title", "article:title"
-    ]) || normalizeJsonLdText(jsonLdArticle?.headline || jsonLdArticle?.name);
+    ]) || normalizeJsonLdText(jsonLdArticle?.headline || jsonLdArticle?.name) || extractProfileSelectorValues(siteProfile, "title")[0] || "";
     if (!title) {
       const titleEl = document.querySelector("h1, [data-test='article-title'], [data-testid='article-title'], [data-article-title], [itemprop='headline'], [itemprop='name'], .article-title, .c-article-title, .publicationContentTitle, .citation__title, .hlFld-Title, .document-title, .chapter-title, .wi-article-title, .ArticleTitle, .NLM_article-title");
       title = (titleEl?.textContent || document.title).split(" - ")[0].split(" | ")[0].split(" - Nature")[0].trim();
@@ -1322,41 +1360,62 @@
       "citation_abstract", "dc.description", "description", "og:description",
       "twitter:description", "bepress_citation_abstract", "eprints.abstract",
       "DC.Description", "dc.Description", "article:description"
-    ]) || normalizeJsonLdText(jsonLdArticle?.abstract || jsonLdArticle?.description);
+    ]) || normalizeJsonLdText(jsonLdArticle?.abstract || jsonLdArticle?.description) || extractProfileSelectorValues(siteProfile, "abstract")[0] || "";
     if (!abstract || abstract.length < 50) {
       const abstractEl = document.querySelector(".abstract, [class*='abstract'], #abstract, article.abstract, .abstract-content, #abstract-content, [data-test='abstract'], [data-testid='abstract'], [itemprop='description'], .article-section__abstract, .c-article-section__content, .hlFld-Abstract, .abstractSection, .NLM_abstract, section[aria-labelledby*='abstract' i]");
       if (abstractEl) {
-        abstract = abstractEl.innerText.replace(/abstract/i, "").trim();
+        abstract = (abstractEl.innerText || abstractEl.textContent || "").replace(/^abstract\s*[:：]?\s*/i, "").trim();
       }
     }
 
-    // Journal Venue name
+    // Journal Venue name (prioritize genuine journal/venue metadata before publisher umbrella names)
     let journal = getMeta([
       "citation_journal_title", "citation_conference_title", "prism.publicationName",
-      "citation_publisher", "dc.source", "og:site_name", "bepress_citation_journal_title",
-      "eprints.publication", "journal_title", "container-title", "rft.jtitle",
-      "rft.stitle", "DC.Source", "dc.Source", "dc.publisher", "article:publisher"
-    ]) || normalizeJsonLdText(jsonLdArticle?.isPartOf || jsonLdArticle?.publisher);
+      "bepress_citation_journal_title", "eprints.publication", "journal_title",
+      "container-title", "rft.jtitle", "rft.stitle", "dc.source", "DC.Source"
+    ]) || normalizeJsonLdText(jsonLdArticle?.isPartOf) || extractProfileSelectorValues(siteProfile, "journal")[0] || "";
     if (!journal) {
-      journal = inferJournalFromHost();
+      journal = getMeta([
+        "citation_publisher", "dc.publisher", "article:publisher", "og:site_name"
+      ]) || normalizeJsonLdText(jsonLdArticle?.publisher) || inferJournalFromHost();
     }
 
     // Authors list
     let authors = [];
     const authorEls = document.querySelectorAll('meta[name="citation_author"], meta[name="dc.creator"], meta[name="DC.Creator"], meta[name="article:author"], meta[property="article:author"], meta[name="bepress_citation_author"], meta[name="author"]');
     authorEls.forEach(el => {
-      if (el.content) authors.push(el.content.trim());
+      const cleaned = cleanAuthorName(el.content);
+      if (cleaned) authors.push(cleaned);
     });
 
     if (authors.length === 0) {
       const authorsMeta = getMeta(["citation_authors", "dc.creator", "DC.Creator", "bepress_citation_author", "eprints.creators_name", "rft.au"]);
       if (authorsMeta) {
-        authors = authorsMeta.split(/[,;]/).map(a => a.trim());
+        authors = authorsMeta.split(/[,;]/).map(cleanAuthorName).filter(Boolean);
       }
     }
     if (authors.length === 0 && jsonLdArticle?.author) {
       const jsonAuthors = Array.isArray(jsonLdArticle.author) ? jsonLdArticle.author : [jsonLdArticle.author];
-      authors = jsonAuthors.map(normalizeJsonLdText).filter(Boolean);
+      authors = jsonAuthors.map(normalizeJsonLdText).map(cleanAuthorName).filter(Boolean);
+    }
+    if (authors.length === 0) {
+      const profileAuthors = extractProfileSelectorValues(siteProfile, "author")
+        .flatMap(val => val.split(/[;，、]/))
+        .map(cleanAuthorName)
+        .filter(Boolean);
+      if (profileAuthors.length > 0) {
+        authors = profileAuthors;
+      } else {
+        const domAuthorEls = querySelectorAllSafe([
+          "a[data-test='author-name']",
+          ".c-article-author-list__item a",
+          "[itemprop='author'] [itemprop='name']",
+          "a[rel='author']",
+          ".author-group .text",
+          ".authors-info .authors-container span a"
+        ]).slice(0, 24);
+        authors = Array.from(new Set(domAuthorEls.map(el => cleanAuthorName(el.textContent)).filter(Boolean)));
+      }
     }
 
     // Year
@@ -1364,11 +1423,13 @@
     const dateStr = getMeta([
       "citation_publication_date", "citation_date", "prism.coverDate", "dc.date",
       "article:published_time", "date", "bepress_citation_publication_date",
-      "eprints.date", "DC.Date", "dc.Date", "prism.publicationDate", "epubdate", "pubdate"
-    ]) || normalizeJsonLdText(jsonLdArticle?.datePublished);
+      "eprints.date", "DC.Date", "dc.Date", "prism.publicationDate", "epubdate", "pubdate",
+      "citation_online_date"
+    ]) || normalizeJsonLdText(jsonLdArticle?.datePublished) ||
+      document.querySelector("article header time[datetime], .article-header time[datetime], time[itemprop='datePublished']")?.getAttribute("datetime") || "";
     if (dateStr) {
-      const yrMatch = dateStr.match(/\b[12]\d{3}\b/);
-      if (yrMatch) year = parseInt(yrMatch[0]);
+      const yrMatch = dateStr.match(/\b(19\d{2}|20\d{2})\b/);
+      if (yrMatch) year = parseInt(yrMatch[1], 10);
     }
 
     return {
@@ -2435,9 +2496,11 @@
   }
 
   function getArticleIdentity() {
-    const title = document.querySelector("meta[name='citation_title' i],meta[name='dc.title' i]")?.content || document.title || "";
+    const title = document.querySelector("meta[name='citation_title' i],meta[name='dc.title' i]")?.content ||
+                  document.querySelector("h1, [data-test='article-title'], [data-testid='article-title'], .document-title, .wx-tit h1, .detailTitle")?.textContent ||
+                  document.title || "";
     const doi = document.querySelector("meta[name='citation_doi' i],meta[name='dc.identifier' i],meta[name='prism.doi' i]")?.content || "";
-    return `${window.location.href}|${doi.trim()}|${title.trim()}`;
+    return `${window.location.href}|${doi.trim()}|${title.trim().slice(0, 160)}`;
   }
 
   function installPageLifecycleWatcher() {
@@ -2448,13 +2511,14 @@
     let observer = null;
     let pollTimer = null;
     let disposed = false;
+    const bootTimers = [];
 
     const checkRoute = () => {
       if (disposed || document.visibilityState === "hidden") return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         const nextIdentity = getArticleIdentity();
-        if (nextIdentity === currentIdentity) return;
+        if (nextIdentity === currentIdentity && (paperMeta || cardEl)) return;
         currentIdentity = nextIdentity;
         pdfUrlCandidateCache = null;
         siteProfileCache = null;
@@ -2465,6 +2529,18 @@
         init();
       }, 350);
     };
+
+    // Schedule bounded delayed checks when an SPA page has not yet mounted its article DOM at t=0.
+    if (!paperMeta && !cardEl) {
+      for (const delay of [450, 1400, 3200]) {
+        bootTimers.push(setTimeout(() => {
+          if (!disposed && !paperMeta && !cardEl && document.visibilityState !== "hidden") {
+            currentIdentity = getArticleIdentity();
+            init();
+          }
+        }, delay));
+      }
+    }
 
     // Article identity is represented by URL, title and citation metadata, so
     // watching the document head plus a low-frequency URL poll avoids a
@@ -2498,16 +2574,19 @@
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("popstate", checkRoute, { passive: true });
     window.addEventListener("hashchange", checkRoute, { passive: true });
+    window.navigation?.addEventListener?.("navigate", checkRoute);
     window.addEventListener("pagehide", () => {
       disposed = true;
       ++initGeneration;
       removeMetacard();
       clearTimeout(timer);
+      bootTimers.forEach(clearTimeout);
       stopPolling();
       observer?.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("popstate", checkRoute);
       window.removeEventListener("hashchange", checkRoute);
+      window.navigation?.removeEventListener?.("navigate", checkRoute);
       globalThis.__PAPERPILOT_JOURNAL_ROUTE_WATCHER__ = false;
     }, { once: true });
   }
