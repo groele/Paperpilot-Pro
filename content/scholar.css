@@ -29,6 +29,42 @@
   --pp-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.45);
 }
 
+[data-pp-theme="violet"] {
+  --pp-primary: #c084fc;
+  --pp-primary-hover: #a855f7;
+  --pp-bg: rgba(24, 15, 46, 0.94);
+  --pp-border: rgba(192, 132, 252, 0.22);
+  --pp-text-main: #faf5ff;
+  --pp-text-muted: #c084fc;
+  --pp-item-bg: rgba(192, 132, 252, 0.08);
+  --pp-item-hover: rgba(192, 132, 252, 0.16);
+  --pp-shadow: 0 12px 30px -5px rgba(15, 7, 32, 0.55);
+}
+
+[data-pp-theme="cyan"] {
+  --pp-primary: #22d3ee;
+  --pp-primary-hover: #06b6d4;
+  --pp-bg: rgba(10, 25, 47, 0.94);
+  --pp-border: rgba(34, 211, 238, 0.22);
+  --pp-text-main: #f0fdfa;
+  --pp-text-muted: #67e8f9;
+  --pp-item-bg: rgba(34, 211, 238, 0.08);
+  --pp-item-hover: rgba(34, 211, 238, 0.16);
+  --pp-shadow: 0 12px 30px -5px rgba(3, 20, 36, 0.55);
+}
+
+[data-pp-theme="amber"] {
+  --pp-primary: #fbbf24;
+  --pp-primary-hover: #f59e0b;
+  --pp-bg: rgba(24, 24, 27, 0.94);
+  --pp-border: rgba(251, 191, 36, 0.22);
+  --pp-text-main: #fffbeb;
+  --pp-text-muted: #fbbf24;
+  --pp-item-bg: rgba(251, 191, 36, 0.08);
+  --pp-item-hover: rgba(251, 191, 36, 0.16);
+  --pp-shadow: 0 12px 30px -5px rgba(13, 9, 5, 0.55);
+}
+
 [data-pp-theme="system"] {
   --pp-primary: #10b981;
   --pp-primary-hover: #059669;
@@ -134,49 +170,57 @@
   border-color: rgba(245, 158, 11, 0.35) !important;
 }
 
-/* CAS 1区 */
-.pp-scholar-badge-cas-1 {
+/* CAS 1区 / JCR Q1 */
+.pp-scholar-badge-cas-1,
+.pp-scholar-badge-jcr-1 {
   background-color: rgba(16, 185, 129, 0.1) !important;
   color: #10b981 !important;
   border: 1px solid rgba(16, 185, 129, 0.25) !important;
 }
-[data-pp-theme="dark"] .pp-scholar-badge-cas-1 {
+[data-pp-theme="dark"] .pp-scholar-badge-cas-1,
+[data-pp-theme="dark"] .pp-scholar-badge-jcr-1 {
   background-color: rgba(16, 185, 129, 0.15) !important;
   color: #34d399 !important;
   border-color: rgba(16, 185, 129, 0.35) !important;
 }
 
-/* CAS 2区 */
-.pp-scholar-badge-cas-2 {
+/* CAS 2区 / JCR Q2 */
+.pp-scholar-badge-cas-2,
+.pp-scholar-badge-jcr-2 {
   background-color: rgba(99, 102, 241, 0.1) !important;
   color: #6366f1 !important;
   border: 1px solid rgba(99, 102, 241, 0.25) !important;
 }
-[data-pp-theme="dark"] .pp-scholar-badge-cas-2 {
+[data-pp-theme="dark"] .pp-scholar-badge-cas-2,
+[data-pp-theme="dark"] .pp-scholar-badge-jcr-2 {
   background-color: rgba(99, 102, 241, 0.15) !important;
   color: #818cf8 !important;
   border-color: rgba(99, 102, 241, 0.35) !important;
 }
 
-/* CAS 3区 */
-.pp-scholar-badge-cas-3 {
+/* CAS 3区 / JCR Q3 */
+.pp-scholar-badge-cas-3,
+.pp-scholar-badge-jcr-3 {
   background-color: rgba(6, 182, 212, 0.1) !important;
   color: #0891b2 !important;
   border: 1px solid rgba(6, 182, 212, 0.25) !important;
 }
-[data-pp-theme="dark"] .pp-scholar-badge-cas-3 {
+[data-pp-theme="dark"] .pp-scholar-badge-cas-3,
+[data-pp-theme="dark"] .pp-scholar-badge-jcr-3 {
   background-color: rgba(6, 182, 212, 0.15) !important;
   color: #22d3ee !important;
   border-color: rgba(6, 182, 212, 0.35) !important;
 }
 
-/* CAS 4区 */
-.pp-scholar-badge-cas-4 {
+/* CAS 4区 / JCR Q4 */
+.pp-scholar-badge-cas-4,
+.pp-scholar-badge-jcr-4 {
   background-color: rgba(100, 116, 139, 0.1) !important;
   color: #475569 !important;
   border: 1px solid rgba(100, 116, 139, 0.25) !important;
 }
-[data-pp-theme="dark"] .pp-scholar-badge-cas-4 {
+[data-pp-theme="dark"] .pp-scholar-badge-cas-4,
+[data-pp-theme="dark"] .pp-scholar-badge-jcr-4 {
   background-color: rgba(100, 116, 139, 0.15) !important;
   color: #94a3b8 !important;
   border-color: rgba(100, 116, 139, 0.35) !important;
@@ -295,6 +339,11 @@
   padding: 12px 14px !important;
 }
 
+.pp-scholar-dup-body a {
+  color: var(--pp-primary, #10b981) !important;
+  text-decoration: underline !important;
+}
+
 /* Premium Injected Sorting Toolbar */
 .pp-scholar-sort-bar {
   display: inline-flex !important;
@@ -350,4 +399,44 @@
   background-color: rgba(239, 68, 68, 0.1) !important;
   color: #ef4444 !important;
   border: 1px solid rgba(239, 68, 68, 0.25) !important;
+}
+
+/* Floating Notification Toast */
+.pp-scholar-toast {
+  position: fixed !important;
+  bottom: 24px !important;
+  right: 24px !important;
+  z-index: 2147483647 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  max-width: min(420px, calc(100vw - 32px)) !important;
+  padding: 10px 16px !important;
+  border-radius: 12px !important;
+  background: var(--pp-bg, rgba(15, 23, 42, 0.94)) !important;
+  color: var(--pp-text-main, #f8fafc) !important;
+  border: 1px solid var(--pp-border, rgba(16, 185, 129, 0.3)) !important;
+  box-shadow: var(--pp-shadow, 0 12px 30px -5px rgba(0, 0, 0, 0.35)) !important;
+  backdrop-filter: blur(16px) !important;
+  font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+  transform: translateY(12px) scale(0.98) !important;
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.pp-scholar-toast.pp-show {
+  opacity: 1 !important;
+  transform: translateY(0) scale(1) !important;
+}
+
+.pp-scholar-toast svg {
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0 !important;
+  color: var(--pp-primary, #10b981) !important;
+  stroke: currentColor !important;
 }

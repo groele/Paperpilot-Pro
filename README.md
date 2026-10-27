@@ -8,7 +8,7 @@
 ![Type](https://img.shields.io/badge/type-Chrome%20Extension-blue?style=flat-square)
 ![Workflow](https://img.shields.io/badge/workflow-literature%20engine-green?style=flat-square)
 ![Architecture](https://img.shields.io/badge/architecture-browser--native-purple?style=flat-square)
-![Version](https://img.shields.io/badge/version-4.0.7-6f42c1?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.8-6f42c1?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)
 
 Part of **ResearchFlow Lab** — a local-first research productivity ecosystem for literature, manuscripts, data, and scientific visualization.
@@ -221,3 +221,4 @@ Developed by **Shikun Hou / groele**.
 
 - V4.0.6 saves text settings before popup closure, isolates cache resets and late results, strengthens bounded/literal DOI handling, preserves signed URL bytes and fixes Unicode DOI search and invalid dates. See the [system audit](docs/system-audit-2026-10-12.md) for reproductions, verification and limits.
 - V4.0.7 removes the custom Google Scholar sidebar filtering panel and its settings; the citation/year sorting toolbar, Google Scholar native filters, and PaperPilot annotations/actions remain available.
+- V4.0.8 fixes P0 UI & citation regressions: adds floating toast styles, JCR Q1–Q4 badge styles, and violet/cyan/amber theme tokens on Scholar/Journal pages; routes Scholar 1-click BibTeX through the core LaTeX-escaped citation builder; and unifies `copied_markdown` and `DOI` action tracking in the popup library. See [V4.0.8 release notes](docs/releases/v4.0.8.md).

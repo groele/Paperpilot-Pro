@@ -1054,16 +1054,31 @@
       bibBtn.className = "pp-scholar-action-btn";
       bibBtn.innerHTML = `${window.PP_ICONS.cite} 一键 BibTeX`;
       bibBtn.onclick = () => {
-        const firstAuthorSurname = paper.authors.length > 0 ? 
-          paper.authors[0].split(/\s+/).pop().replace(/[^a-zA-Z]/g, "") : "Unknown";
-        const citationKey = `${firstAuthorSurname}${paper.year}${paper.title.split(/\s+/)[0].replace(/[^a-zA-Z]/g, "")}`;
-        const bibText = `@article{${citationKey},\n` +
-          `  title={${paper.title}},\n` +
-          `  author={${paper.authors.join(" and ")}},\n` +
-          `  journal={${paper.venue}},\n` +
-          `  year={${paper.year}}\n` +
-          `}`;
-        
+        const citation = window.PaperPilotCore?.citation;
+        let bibText = "";
+        if (citation?.buildBibtexEntries) {
+          bibText = citation.buildBibtexEntries([{
+            title: paper.title,
+            authors: paper.authors,
+            journal: paper.venue,
+            year: paper.year,
+            url: paper.pdfUrl || paper.scholarUrl,
+            source: "Google Scholar"
+          }]);
+        } else {
+          const firstAuthorSurname = paper.authors.length > 0 ?
+            paper.authors[0].split(/\s+/).pop().replace(/[^a-zA-Z]/g, "") : "Unknown";
+          const safeYear = paper.year || new Date().getFullYear();
+          const firstWord = (paper.title || "paper").split(/\s+/)[0].replace(/[^a-zA-Z]/g, "") || "paper";
+          const citationKey = `${firstAuthorSurname}${safeYear}${firstWord}`;
+          bibText = `@article{${citationKey},\n` +
+            `  title={${paper.title || "Untitled paper"}},\n` +
+            `  author={${paper.authors.join(" and ")}},\n` +
+            `  journal={${paper.venue || ""}},\n` +
+            `  year={${safeYear}}\n` +
+            `}`;
+        }
+
         robustCopyToClipboard(bibText).then(() => {
           showToast("BibTeX 已复制并完成本地格式化清洗！");
           safeSendMessage({
@@ -1348,7 +1363,7 @@
         link.href = dupCardHref || "#";
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.style.color = "#0f6d5f";
+        link.style.color = "var(--pp-primary, #10b981)";
         link.style.textDecoration = "underline";
         link.textContent = title || "Untitled";
         row.appendChild(meta);
@@ -1387,9 +1402,11 @@
       toast.setAttribute("data-pp-theme", currentTheme);
     }
     toast.querySelector(".pp-scholar-toast-msg").innerText = message;
-    
-    setTimeout(() => toast.classList.add("pp-show"), 10);
-    setTimeout(() => {
+
+    if (toast._ppShowTimer) clearTimeout(toast._ppShowTimer);
+    if (toast._ppHideTimer) clearTimeout(toast._ppHideTimer);
+    toast._ppShowTimer = setTimeout(() => toast.classList.add("pp-show"), 10);
+    toast._ppHideTimer = setTimeout(() => {
       toast.classList.remove("pp-show");
     }, 2500);
   }

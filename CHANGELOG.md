@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.0.8 - 2026-10-27
+
+### Fixed
+- Add missing floating glassmorphic toast styles (`.pp-scholar-toast`, `.pp-jc-toast`) with re-entrant timer cleanup across Google Scholar and journal pages.
+- Add `.pp-scholar-badge-jcr-1` ~ `4` badge color palettes, custom theme token blocks (`violet`, `cyan`, `amber`), and theme-adaptive duplicate-drawer link contrast in `content/scholar.css`.
+- Route Google Scholar 1-click BibTeX generation through `PaperPilotCore.citation.buildBibtexEntries` to escape LaTeX special characters and prevent `year={null}` output.
+- Align `copied_markdown` status across Scholar, Popup footprint badges, and the record editor, and decouple the Popup footprint card's `DOI` button from the journal floating card setting while recording `copied_doi` status mutations.
+
 ## v4.0.7 - 2026-10-13
 
 - Removed the custom Google Scholar sidebar filtering panel and its obsolete filter preferences/state. The citation/year sorting toolbar remains available, along with Google Scholar native filters and PaperPilot Scholar annotations, deduplication, and item actions.

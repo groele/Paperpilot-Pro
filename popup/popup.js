@@ -1979,11 +1979,18 @@ const initPopup = () => {
       if (PaperPilotCore.library.hasAction(item, 'downloaded')) {
         statusText = "已下载";
         statusClass = "downloaded";
-      } else if (item.status === "copied_bibtex" || item.status === "copied_doi") {
-        statusText = "已复引用";
-        statusClass = "bibtex";
-      } else if (item.status === "copied_citation") {
+      } else if (item.status === "copied_markdown" || PaperPilotCore.library.hasAction(item, 'copied_markdown')) {
         statusText = "已做笔记";
+        statusClass = "bibtex";
+      } else if (
+        item.status === "copied_bibtex" ||
+        item.status === "copied_doi" ||
+        item.status === "copied_citation" ||
+        PaperPilotCore.library.hasAction(item, 'copied_bibtex') ||
+        PaperPilotCore.library.hasAction(item, 'copied_doi') ||
+        PaperPilotCore.library.hasAction(item, 'copied_citation')
+      ) {
+        statusText = "已复引用";
         statusClass = "bibtex";
       }
 
@@ -2114,7 +2121,7 @@ const initPopup = () => {
           mdText += `\n\n> **研读笔记**：\n> ${item.notes.replace(/\n/g, "\n> ")}`;
         }
         robustCopyToClipboard(mdText).then(() => {
-          mutateRecord(item, { status: 'copied_citation' }, '已将 Markdown 笔记写入剪贴板');
+          mutateRecord(item, { status: 'copied_markdown' }, '已将 Markdown 笔记写入剪贴板');
         }).catch(() => {
           showToast("剪贴板写入失败，请检查浏览器权限");
         });
@@ -2126,7 +2133,7 @@ const initPopup = () => {
       if (configMarkdownNote ? configMarkdownNote.checked : true) tools.appendChild(mdBtn);
 
       // 1-Click Copy DOI button
-      if (item.doi && (configJournalCopyDoiBtn ? configJournalCopyDoiBtn.checked : true)) {
+      if (item.doi) {
         const doiBtn = document.createElement("button");
         doiBtn.type = "button";
         doiBtn.className = "pp-foot-copy-btn";
@@ -2136,7 +2143,9 @@ const initPopup = () => {
           event.stopPropagation();
           const doiUrl = PaperPilotCore.metadata.doiUrl(item.doi);
           robustCopyToClipboard(doiUrl).then(() => {
-            showToast("已复制 DOI 链接到剪贴板");
+            mutateRecord(item, { status: 'copied_doi' }, '已复制 DOI 链接到剪贴板');
+          }).catch(() => {
+            showToast("剪贴板写入失败，请检查浏览器权限");
           });
         };
         tools.appendChild(doiBtn);

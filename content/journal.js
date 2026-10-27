@@ -2426,8 +2426,10 @@
     }
     toast.querySelector(".pp-jc-toast-msg").innerText = message;
 
-    setTimeout(() => toast.classList.add("pp-show"), 10);
-    setTimeout(() => {
+    if (toast._ppShowTimer) clearTimeout(toast._ppShowTimer);
+    if (toast._ppHideTimer) clearTimeout(toast._ppHideTimer);
+    toast._ppShowTimer = setTimeout(() => toast.classList.add("pp-show"), 10);
+    toast._ppHideTimer = setTimeout(() => {
       toast.classList.remove("pp-show");
     }, 2800);
   }
