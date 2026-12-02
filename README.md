@@ -8,7 +8,7 @@
 ![Type](https://img.shields.io/badge/type-Chrome%20Extension-blue?style=flat-square)
 ![Workflow](https://img.shields.io/badge/workflow-literature%20engine-green?style=flat-square)
 ![Architecture](https://img.shields.io/badge/architecture-browser--native-purple?style=flat-square)
-![Version](https://img.shields.io/badge/version-4.0.9-6f42c1?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.10-6f42c1?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)
 
 Part of **ResearchFlow Lab** — a local-first research productivity ecosystem for literature, manuscripts, data, and scientific visualization.
@@ -31,7 +31,7 @@ Academic literature discovery is still highly fragmented. Researchers often jump
 
 核心目标：
 
-- Make Google Scholar result pages more sortable, filterable, and informative.
+- Make Google Scholar result pages more sortable, deduplicated, and informative.
 - Detect DOI, PDF links, citation formats, and journal metadata closer to the reading context.
 - Reduce repetitive copying between publisher pages, Zotero, BibTeX, Markdown notes, and AI tools.
 - Provide a literature-engine layer that can later connect with ResearchFlow records.
@@ -42,7 +42,7 @@ Academic literature discovery is still highly fragmented. Researchers often jump
 
 | Module | What it does | 中文说明 |
 |---|---|---|
-| Google Scholar Enhancement | Adds sorting, filtering, deduplication, and visual badges | 增强 Google Scholar 的排序、过滤、去重和标记能力 |
+| Google Scholar Enhancement | Adds sorting, deduplication, and visual badges | 增强 Google Scholar 的排序、去重和标记能力 |
 | Nature Index Highlight | Highlights Nature Index-related journal results | 对 Nature Index 相关期刊结果进行高亮 |
 | Metadata Badges | Displays IF, partition, CCF, CSSCI, warning, citations, and PDF status where available | 展示影响因子、分区、CCF、CSSCI、预警、引用量和 PDF 状态 |
 | DOI Tools | Resolves article identity from prioritized metadata and URL evidence | 按文章身份识别 DOI，排除参考文献与冲突匹配 |
@@ -115,7 +115,7 @@ Then load the extension in Chrome:
 ## 07. Recommended workflow
 
 ```text
-Search on Google Scholar → Sort / filter / inspect badges
+Search on Google Scholar → Sort / inspect badges
                          → Open publisher page
                          → Detect DOI / PDF / citation
                          → Generate BibTeX or Markdown note
@@ -223,3 +223,4 @@ Developed by **Shikun Hou / groele**.
 - V4.0.7 removes the custom Google Scholar sidebar filtering panel and its settings; the citation/year sorting toolbar, Google Scholar native filters, and PaperPilot annotations/actions remain available.
 - V4.0.8 fixes P0 UI & citation regressions: adds floating toast styles, JCR Q1–Q4 badge styles, and violet/cyan/amber theme tokens on Scholar/Journal pages; routes Scholar 1-click BibTeX through the core LaTeX-escaped citation builder; and unifies `copied_markdown` and `DOI` action tracking in the popup library. See [V4.0.8 release notes](docs/releases/v4.0.8.md).
 - V4.0.9 expands publisher & conference adaptation (`springer` chapters/protocols, `springeropen.com`, `proceedings.neurips.cc`, `jmlr.org`, `ijcai.org`, `europepmc.org`, `osf.io`, `cshlp.org`, `nejm.org`, `ahajournals.org`, `royalsocietypublishing.org`, CNKI, Wanfang), connects `siteProfile.metadataSelectors`, eliminates Nature Index substring/publisher-umbrella false positives, adds international proxy TLD normalization, and hooks the Navigation API for SPA pages. See [V4.0.9 release notes](docs/releases/v4.0.9.md).
+- V4.0.10 keeps a unique high-priority DOI when a generic identifier disagrees, requires a PDF header before replaying a download, preserves campus-proxy PDF origins, and refreshes Scholar cards when the result changes. See [V4.0.10 release notes](docs/releases/v4.0.10.md).

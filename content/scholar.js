@@ -93,7 +93,7 @@
     const host = location.hostname.toLowerCase();
     const path = location.pathname.toLowerCase();
     const scholarLikeHost = [
-      "scholar", "xueshu", "x-mol", "lanfanshu", "cljtscd", "panda985"
+      "scholar", "x-mol", "lanfanshu", "cljtscd", "panda985"
     ].some(keyword => host.includes(keyword));
     const hasScholarDom = !!(
       document.getElementById("gs_top") ||
@@ -105,7 +105,7 @@
       document.querySelector("a[href*='/scholar?cites='], a[href*='cites=']")
     );
 
-    return hasScholarDom || (scholarLikeHost && (path.includes("scholar") || path.includes("xueshu") || document.querySelector(".gs_r, .gs_rt")));
+    return hasScholarDom || (scholarLikeHost && (path.includes("scholar") || document.querySelector(".gs_r, .gs_rt")));
   }
 
   // =========================================================
@@ -696,6 +696,21 @@
   // =========================================================
   // PaperPilot Core DOM Enhancement Engine
   // =========================================================
+  function clearScholarCardChrome(card) {
+    card.querySelector(".pp-scholar-badge-container")?.remove();
+    card.querySelector(".pp-scholar-action-bar")?.remove();
+    card.querySelector(".pp-scholar-dup-container")?.remove();
+    card.classList.remove("pp-scholar-ni-card");
+    card.removeAttribute("data-pp-theme");
+    delete card.dataset.ppEnhanced;
+    delete card._ppStableId;
+    delete card._ppCite;
+    delete card._ppYear;
+    delete card._ppVenue;
+    delete card._ppTitle;
+    delete card._ppAuthors;
+  }
+
   function enhanceGoogleScholar(settings) {
     const results = getScholarArticles();
     if (results.length === 0) return;
@@ -708,13 +723,13 @@
         card.dataset.ppDefaultOrder = String(index);
       }
 
-      // Avoid double-processing
-      if (card.dataset.ppEnhanced) return;
-      card.dataset.ppEnhanced = "true";
-
-      // 1. Extract Title & main link
+      // Re-bind when Scholar reuses the result node or the author line arrives later.
       const titleEl = card.querySelector(".gs_rt");
       if (!titleEl) return;
+      const articleSignature = `${titleEl.innerText}|${titleEl.querySelector("a")?.href || ""}|${card.querySelector(".gs_a")?.innerText || ""}`;
+      if (card.dataset.ppEnhanced === articleSignature) return;
+      clearScholarCardChrome(card);
+      card.dataset.ppEnhanced = articleSignature;
       const titleText = titleEl.innerText.replace(/\[[A-Z]+\]/g, "").trim();
       const titleLinkEl = titleEl.querySelector("a");
       const titleLink = titleLinkEl ? titleLinkEl.href : "";
@@ -798,6 +813,7 @@
 
         if (isNatureIndex && settings.enable_ni) {
           card.classList.add("pp-scholar-ni-card");
+          card.setAttribute("data-pp-theme", currentTheme);
           const niBadge = document.createElement("span");
           niBadge.className = "pp-scholar-badge pp-scholar-badge-ni";
           niBadge.innerText = "NI / 自然指数";
@@ -969,6 +985,7 @@
       } else {
         if (isNatureIndex && settings.enable_ni) {
           card.classList.add("pp-scholar-ni-card");
+          card.setAttribute("data-pp-theme", currentTheme);
         }
       }
 
@@ -1028,7 +1045,8 @@
           filename: cleanName
         }, (response) => {
           if (response && response.success) {
-            showToast("PDF 下载任务已创建");
+            const unverifiedNote = response.unverified ? "（尚未确认 PDF 文件头，若打开的是登录页请改从出版商按钮下载）" : "";
+            showToast(`PDF 下载任务已创建${unverifiedNote}`);
             safeSendMessage({
               action: "ADD_FOOTPRINT",
               footprint: {
@@ -1482,7 +1500,7 @@
         firstPdfUrl: articles.map(card => card.querySelector(".gs_ggs a")?.href || "").find(Boolean) || "",
         fastDownload: false,
         resultCount: articles.length,
-        enhancedCount: articles.filter(card => card.dataset.ppEnhanced === "true").length,
+        enhancedCount: articles.filter(card => Boolean(card.dataset.ppEnhanced)).length,
         lastError: "",
         metricsSource: state.settings?.easyscholarConfigured ? "easyScholar" : "未配置数据源",
         cachedAt: null,
@@ -1548,18 +1566,8 @@
       if (oldToolbar) oldToolbar.remove();
 
       document.querySelectorAll(".gs_r.gs_or.gs_scl").forEach(card => {
-        delete card.dataset.ppEnhanced;
-        card.classList.remove("pp-scholar-ni-card");
+        clearScholarCardChrome(card);
         card.style.order = "";
-        
-        const badges = card.querySelector(".pp-scholar-badge-container");
-        if (badges) badges.remove();
-        
-        const actionBar = card.querySelector(".pp-scholar-action-bar");
-        if (actionBar) actionBar.remove();
-        
-        const dupContainer = card.querySelector(".pp-scholar-dup-container");
-        if (dupContainer) dupContainer.remove();
       });
 
       state.lastResultSetKey = '';

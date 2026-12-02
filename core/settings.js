@@ -45,7 +45,12 @@
   function value(key, stored) {
     const fallback = DEFAULTS[key];
     if (key === "appearance_mode" && !["system", "light", "dark", "violet", "cyan", "amber"].includes(stored)) return fallback;
-    if (stored === undefined || (typeof fallback === "boolean" && typeof stored !== "boolean")) return fallback;
+    if (typeof fallback === "boolean") {
+      if (stored === true || stored === "true" || stored === "1" || stored === 1) return true;
+      if (stored === false || stored === "false" || stored === "0" || stored === 0) return false;
+      return fallback;
+    }
+    if (stored === undefined) return fallback;
     return stored;
   }
   function withDefaults(stored = {}) {

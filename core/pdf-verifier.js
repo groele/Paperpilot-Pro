@@ -137,8 +137,9 @@
 
     async function quickVerify(url, signal) {
       if (!url) return { valid: false, decisive: true, errorCode: "PDF_URL_MISSING" };
-      const result = await verifyHead(url, signal);
-      return result.valid ? result : { ...result, decisive: false };
+      // HEAD cannot carry %PDF- bytes. A fast accept must read a Range prefix.
+      const result = await verifyRange(url, signal);
+      return result.valid ? result : { ...result, decisive: result.decisive === true };
     }
 
     async function verify(url, parentSignal = null) {

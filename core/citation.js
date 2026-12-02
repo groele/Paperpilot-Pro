@@ -6,15 +6,19 @@
   }
 
   function decodeHtmlEntities(value) {
+    const character = (entity, code) => Number.isInteger(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+      ? String.fromCodePoint(code)
+      : entity;
     return String(value || "")
+      .replace(/&nbsp;/g, "\u00a0")
       .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
       .replace(/&apos;/g, "'")
-      .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
-      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+      .replace(/&#(\d+);/g, (entity, num) => character(entity, Number(num)))
+      .replace(/&#x([0-9a-f]+);/gi, (entity, hex) => character(entity, parseInt(hex, 16)));
   }
 
   function cleanText(val) {
@@ -27,14 +31,20 @@
     if (isVerbatim) {
       return text.replace(/\s+/g, "");
     }
-    // Protect LaTeX special characters from breaking pdflatex/biber compilation:
-    // & -> \&, % -> \%, _ -> \_, # -> \#, $ -> \$
-    text = text
-      .replace(/(^|[^\\])&/g, "$1\\&")
-      .replace(/(^|[^\\])%/g, "$1\\%")
-      .replace(/(^|[^\\])_/g, "$1\\_")
-      .replace(/(^|[^\\])#/g, "$1\\#")
-      .replace(/(^|[^\\])\$/g, "$1\\$");
+    // Protect LaTeX special characters from breaking pdflatex/biber compilation.
+    const latexEscapes = {
+      "\\": "\\textbackslash{}",
+      "&": "\\&",
+      "%": "\\%",
+      "$": "\\$",
+      "#": "\\#",
+      "_": "\\_",
+      "{": "\\{",
+      "}": "\\}",
+      "~": "\\textasciitilde{}",
+      "^": "\\textasciicircum{}"
+    };
+    text = text.replace(/[\\&%$#_{}~^]/g, char => latexEscapes[char]);
 
     return text.replace(/\s+/g, " ").trim();
   }
@@ -58,10 +68,19 @@
       }).filter(Boolean);
     }
     if (typeof authors === "string" && authors.trim()) {
-      if (/\sand\s/i.test(authors)) {
-        return authors.split(/\sand\s/i).map(a => a.trim()).filter(Boolean);
+      const text = authors.trim();
+      if (/[;]/.test(text) || /\sand\s/i.test(text)) {
+        return text.split(/\s*(?:;|\band\b)\s*/i).map(a => a.trim()).filter(Boolean);
       }
-      return authors.split(/[,;&]/).map(a => a.trim()).filter(Boolean);
+      if (/^[^,]+,\s*[^,]+$/.test(text)) return [text];
+      const parts = text.split(",").map(a => a.trim()).filter(Boolean);
+      const givenName = part => /^(?:[\p{L}][\p{L}'.-]*\.?)(?:\s+[\p{L}][\p{L}'.-]*\.?){0,3}$/u.test(part);
+      if (parts.length >= 4 && parts.length % 2 === 0 && parts.every((part, index) => index % 2 === 0 || givenName(part))) {
+        const paired = [];
+        for (let index = 0; index < parts.length; index += 2) paired.push(`${parts[index]}, ${parts[index + 1]}`);
+        return paired;
+      }
+      return parts;
     }
     return [];
   }
@@ -128,7 +147,7 @@
       const lines = ["TY  - JOUR"];
       authors.forEach(author => {
         let formattedAuthor = cleanText(author);
-        if (formattedAuthor && !formattedAuthor.includes(",")) {
+        if (formattedAuthor && !formattedAuthor.includes(",") && !formattedAuthor.includes("&")) {
           const parts = formattedAuthor.split(/\s+/);
           if (parts.length > 1) {
             const restAreInitials = parts.slice(1).every(p => /^[A-Za-z]\.?$/i.test(p));
@@ -156,16 +175,18 @@
   function buildCslJson(papers) {
     return (papers || []).map(paper => {
       const authors = normalizeAuthors(paper.authors);
-      return {
+      const year = Number(paper.year);
+      const entry = {
         type: "article-journal",
         title: cleanText(paper.title || "Untitled paper"),
         author: authors.map(name => ({ literal: cleanText(name) })),
         "container-title": cleanText(paper.journal || paper.venue || ""),
-        issued: paper.year ? { "date-parts": [[Number(paper.year)]] } : undefined,
         DOI: escapeBibtex(paper.doi || "", true),
         URL: cleanText(paper.url || paper.pdfUrl || ""),
         source: cleanText(paper.source || paper.metricsSource || "PaperPilot")
       };
+      if (Number.isInteger(year) && year >= 1000 && year <= 9999) entry.issued = { "date-parts": [[year]] };
+      return entry;
     });
   }
 
@@ -193,8 +214,16 @@
       return initials ? `${family} ${initials}` : family;
     }
 
-    const family = parts.pop().replace(/[.,;:]+$/, "");
-    const initials = parts.map(g => g.replace(/[^A-Za-z]/g, "")[0]?.toUpperCase()).filter(Boolean).join(" ");
+    const particles = new Set(["van", "von", "der", "den", "de", "da", "di", "du", "la", "le", "ten", "ter"]);
+    let givenEnd = parts.length - 1;
+    const familyTokens = [parts[givenEnd].replace(/[.,;:]+$/, "")];
+    givenEnd -= 1;
+    while (givenEnd >= 1 && particles.has(parts[givenEnd].toLowerCase().replace(/[.,;:]+$/, ""))) {
+      familyTokens.unshift(parts[givenEnd].replace(/[.,;:]+$/, ""));
+      givenEnd -= 1;
+    }
+    const family = familyTokens.join(" ");
+    const initials = parts.slice(0, givenEnd + 1).map(g => g.replace(/[^A-Za-z]/g, "")[0]?.toUpperCase()).filter(Boolean).join(" ");
     return initials ? `${family} ${initials}` : family;
   }
 

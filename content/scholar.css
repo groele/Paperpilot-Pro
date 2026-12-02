@@ -118,6 +118,20 @@
   background: linear-gradient(90deg, rgba(16, 185, 129, 0.09) 0%, rgba(255, 255, 255, 0) 100%) !important;
 }
 
+.gs_r.pp-scholar-ni-card[data-pp-theme="dark"],
+.gs_r.pp-scholar-ni-card[data-pp-theme="violet"],
+.gs_r.pp-scholar-ni-card[data-pp-theme="cyan"],
+.gs_r.pp-scholar-ni-card[data-pp-theme="amber"] {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0) 100%) !important;
+}
+
+.gs_r.pp-scholar-ni-card[data-pp-theme="dark"]:hover,
+.gs_r.pp-scholar-ni-card[data-pp-theme="violet"]:hover,
+.gs_r.pp-scholar-ni-card[data-pp-theme="cyan"]:hover,
+.gs_r.pp-scholar-ni-card[data-pp-theme="amber"]:hover {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.24) 0%, rgba(16, 185, 129, 0) 100%) !important;
+}
+
 /* Badges Container */
 .pp-scholar-badge-container {
   display: inline-flex;

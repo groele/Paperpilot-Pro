@@ -730,7 +730,24 @@ function getPdfCacheTtl(recordOrUrl) {
 }
 
 function isFreshPdfCacheRecord(record, now = Date.now()) {
-  return Boolean(record?.ok && record.cachedAt && now - record.cachedAt <= getPdfCacheTtl(record));
+  return Boolean(record?.ok && record.verified === true && record.cachedAt && now - record.cachedAt <= getPdfCacheTtl(record));
+}
+
+function retainVerifiedPdfCache(cache) {
+  const source = cache && typeof cache === "object" ? cache : {};
+  const next = {};
+  const requestCache = source[PDF_REQUEST_CACHE_KEY];
+  if (requestCache && typeof requestCache === "object") {
+    next[PDF_REQUEST_CACHE_KEY] = {};
+    for (const [key, record] of Object.entries(requestCache)) {
+      if (record?.verified === true && record?.ok) next[PDF_REQUEST_CACHE_KEY][key] = record;
+    }
+  }
+  for (const [key, record] of Object.entries(source)) {
+    if (key === PDF_REQUEST_CACHE_KEY) continue;
+    if (record?.verified === true && record?.ok) next[key] = record;
+  }
+  return next;
 }
 
 async function getPdfRuntimeState() {
@@ -744,11 +761,9 @@ async function getPdfRuntimeState() {
       pdfRuntimeState = {
         saveAs: typeof pdfRuntimeOverrides.saveAs === "boolean"
           ? pdfRuntimeOverrides.saveAs
-          : config.pdf_download_save_as === true,
+          : PP_CORE.settings?.value("pdf_download_save_as", config.pdf_download_save_as) === true,
         downloadDir: pdfRuntimeOverrides.downloadDir || config.pdf_download_dir || "PaperPilot Pro",
-        downloadCache: config.pdf_download_cache && typeof config.pdf_download_cache === "object"
-          ? config.pdf_download_cache
-          : {}
+        downloadCache: retainVerifiedPdfCache(config.pdf_download_cache)
       };
       return pdfRuntimeState;
     }).finally(() => {
@@ -771,13 +786,15 @@ function applyPdfRuntimePreferences(preferences = {}) {
 
 function updatePdfRuntimeState(changes) {
   if (changes.pdf_download_save_as) {
-    applyPdfRuntimePreferences({ saveAs: changes.pdf_download_save_as.newValue === true });
+    applyPdfRuntimePreferences({
+      saveAs: PP_CORE.settings?.value("pdf_download_save_as", changes.pdf_download_save_as.newValue) === true
+    });
   }
   if (changes.pdf_download_dir) {
     applyPdfRuntimePreferences({ downloadDir: changes.pdf_download_dir.newValue || "PaperPilot Pro" });
   }
   if (changes.pdf_download_cache) {
-    if (pdfRuntimeState) pdfRuntimeState.downloadCache = changes.pdf_download_cache.newValue || {};
+    if (pdfRuntimeState) pdfRuntimeState.downloadCache = retainVerifiedPdfCache(changes.pdf_download_cache.newValue);
   }
 }
 
@@ -1114,44 +1131,6 @@ function verifyPdfCandidates(activeCandidates, requestKey) {
     : run();
 }
 
-function shouldDispatchNativeImmediately(candidate) {
-  if (!candidate || Number(candidate.score || 0) < 96) return false;
-  if (candidate.browserFallback || candidate.requiresBrowser) return false;
-  return PP_CORE.pdf?.shouldFastDownloadCandidate
-    ? PP_CORE.pdf.shouldFastDownloadCandidate(candidate)
-    : isTrustedBrowserPdfUrl(candidate.url);
-}
-
-function verifyNativeDownloadInBackground(candidate, requestKey, downloadCache) {
-  void verifyPdfCandidates([candidate], requestKey)
-    .then(({ verified }) => {
-      if (verified) {
-        const cachedAt = Date.now();
-        const cacheRecord = {
-          ok: true,
-          cachedAt,
-          url: verified.finalUrl,
-          originalUrl: verified.originalUrl,
-          source: verified.source || candidate.source || "native-guarded"
-        };
-        downloadCache[normalizeDownloadUrlKey(verified.finalUrl)] = cacheRecord;
-        if (verified.originalUrl && verified.originalUrl !== verified.finalUrl) {
-          downloadCache[normalizeDownloadUrlKey(verified.originalUrl)] = cacheRecord;
-        }
-        getDownloadRequestCache(downloadCache)[requestKey] = cacheRecord;
-        return persistPdfDownloadCache(downloadCache);
-      }
-
-      // A service-worker probe can receive an authentication page or a
-      // different response from Chrome's native download request because the
-      // latter carries page navigation context. Once Chrome accepts a trusted
-      // download task, a background probe is advisory only: never cancel the
-      // task or poison the candidate cache from this result.
-      return null;
-    })
-    .catch(() => {});
-}
-
 async function performPdfDownload(preparedCandidates, filename, requestKey, context = {}) {
   const startedAt = Date.now();
   const runtime = await getPdfRuntimeState();
@@ -1229,43 +1208,18 @@ async function performPdfDownload(preparedCandidates, filename, requestKey, cont
     delete downloadCache[normalizeDownloadUrlKey(cachedUrl)];
   }
 
-  const nativeFastCandidate = activeCandidates.find(shouldDispatchNativeImmediately);
-  if (nativeFastCandidate) {
-    const attempted = [nativeFastCandidate.url];
-    const result = await startChromePdfDownload(
-      nativeFastCandidate.url,
-      nativeFastCandidate.url,
-      finalFilename,
-      saveAs,
-      nativeFastCandidate.source || "native-fast-path",
-      requestKey,
-      false,
-      context
-    );
-    if (result.ok) {
-      verifyNativeDownloadInBackground(nativeFastCandidate, requestKey, downloadCache);
-      return {
-        ...result,
-        candidates: candidateSummary,
-        attempted,
-        diagnostics: buildPdfDownloadDiagnostics(candidateSummary, attempted, {
-          fastPath: true,
-          verificationMode: "native-guarded",
-          discoveryMode: "native-direct",
-          transport: result.transport,
-          durationMs: Date.now() - startedAt
-        })
-      };
-    }
-  }
-
   const resolved = await verifyPdfCandidates(activeCandidates, requestKey);
-  const { verified, fallbackUrl, explicitNonPdfUrls, verificationResults, pageCandidate, pageFallbackKeys } = resolved;
-  const source = verified
-    ? verified.source || "verified-candidate"
-    : fallbackUrl ? "trusted-fallback-unverified" : "";
+  const { verified, verificationResults, pageCandidate, pageFallbackKeys } = resolved;
+  const source = verified ? verified.source || "verified-candidate" : "";
+  const pageUrl = context.pageUrl || "";
+  const canUsePageContext = Number.isInteger(context.tabId) && context.tabId >= 0;
+  const forceNativeSaveAs = Boolean(saveAs && pageCandidate && !verified);
+  const usePageContext = Boolean(!saveAs && pageCandidate && !verified && canUsePageContext && (
+    pageCandidate.requiresBrowser || pageCandidate.browserFallback ||
+    pageFallbackKeys?.has(normalizeDownloadUrlKey(pageCandidate.url))
+  ));
 
-  if (!verified && !fallbackUrl && !pageCandidate) {
+  if (!verified && !forceNativeSaveAs && !usePageContext) {
     verificationResults.forEach(({ candidate, result }) => {
       if (!result?.decisive) return;
       downloadCache[normalizeDownloadUrlKey(candidate.url)] = {
@@ -1292,15 +1246,8 @@ async function performPdfDownload(preparedCandidates, filename, requestKey, cont
     };
   }
 
-  const downloadUrl = verified ? verified.finalUrl : fallbackUrl;
-  const originalUrl = verified ? verified.originalUrl : fallbackUrl;
-  const pageUrl = context.pageUrl || "";
-  const canUsePageContext = Number.isInteger(context.tabId) && context.tabId >= 0;
-  const forceNativeSaveAs = Boolean(saveAs && pageCandidate && !verified);
-  const usePageContext = Boolean(!saveAs && pageCandidate && !verified && canUsePageContext && (
-    !fallbackUrl || pageCandidate.requiresBrowser || pageCandidate.browserFallback ||
-    pageFallbackKeys?.has(normalizeDownloadUrlKey(pageCandidate.url))
-  ));
+  const downloadUrl = verified ? verified.finalUrl : "";
+  const originalUrl = verified ? verified.originalUrl : "";
   const selectedDownloadUrl = forceNativeSaveAs ? pageCandidate.url : downloadUrl;
   const selectedOriginalUrl = forceNativeSaveAs ? pageCandidate.url : originalUrl;
   const result = forceNativeSaveAs
@@ -1317,6 +1264,7 @@ async function performPdfDownload(preparedCandidates, filename, requestKey, cont
   if (result.ok && verified) {
     const cacheRecord = {
       ok: true,
+      verified: true,
       cachedAt: now,
       url: downloadUrl,
       originalUrl,
@@ -1334,9 +1282,10 @@ async function performPdfDownload(preparedCandidates, filename, requestKey, cont
     candidates: candidateSummary,
     attempted,
     fallbackUrl: selectedOriginalUrl,
+    unverified: !verified,
     diagnostics: buildPdfDownloadDiagnostics(candidateSummary, attempted, {
       fastPath: Boolean(verified && source === "quick-check"),
-      verificationMode: verified ? "verified" : "browser-fallback",
+      verificationMode: verified ? "verified" : "unverified-browser-fallback",
       transport: result.transport,
       fallbackUsed: Boolean(result.fallbackUsed),
       discoveryMode: forceNativeSaveAs
@@ -1735,7 +1684,7 @@ function mutateHistoryItem(message) {
       if (!record.title && !record.doi) return { success: false, error: '无效文献' };
       if (history.some(item => PP_CORE.library.samePaper(item, record))) return { success: false, error: '文献已存在，无需恢复' };
       if (history.some(item => item.id === record.id)) record.id = PP_CORE.library.normalizeRecords([...history, record]).at(-1).id;
-      history.splice(Math.min(Math.max(0, Number(message.index) || 0), history.length), 0, record);
+      history.unshift(record);
     } else {
       if (index < 0) return { success: false, errorCode: 'HISTORY_NOT_FOUND', error: '文献已被移除，请重新选择' };
       if (message.remove) removed = history.splice(index, 1)[0];
@@ -2134,6 +2083,11 @@ async function fetchEasyScholarForScholar(journalName) {
       stale: false
     };
     cache[cacheKey] = formatted;
+    PP_CORE.cache?.pruneRecordObject?.(cache, {
+      maxEntries: 200,
+      ttlMs: CACHE_TTL_MS,
+      preserveKeys: [cacheKey]
+    });
     await chrome.storage.local.set({ easyscholar_cache: cache });
     return { success: true, ok: true, data: formatted, fromCache: false, source: "easyScholar", cachedAt: formatted.cachedAt };
   }

@@ -163,7 +163,21 @@
     const combined = inspectDois(leaders.flatMap(group => group.candidates), { authoritative: true });
     if (!combined.complete) return { doi: "", source: leaders[0].source, ambiguous: true };
     const candidates = combined.candidates;
-    if (candidates.length === 1) return { doi: candidates[0], source: leaders[0].source, ambiguous: false };
+    if (candidates.length === 1) {
+      const winner = candidates[0];
+      const winnerKey = foldDoiCase(winner);
+      // Generic identifiers such as dc.identifier are authoritative for parsing,
+      // but they must not veto a single higher-priority article DOI.
+      const lowerAuthoritative = evidence.filter(group =>
+        group.priority < highest && group.priority >= 85 && group.complete && group.authoritative && group.candidates.length === 1
+      );
+      const nextPriority = lowerAuthoritative.length ? lowerAuthoritative[0].priority : null;
+      const nextTierConflicts = lowerAuthoritative.some(group =>
+        group.priority === nextPriority && foldDoiCase(group.candidates[0]) !== winnerKey
+      );
+      if (nextTierConflicts) return { doi: "", source: leaders[0].source, ambiguous: true };
+      return { doi: winner, source: leaders[0].source, ambiguous: false };
+    }
     // Count independent sources, never duplicate tags/links. A conflicted
     // source cannot corroborate one of its own alternatives.
     const support = new Map(candidates.map(doi => [foldDoiCase(doi), new Set()]));

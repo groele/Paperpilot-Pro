@@ -221,29 +221,26 @@
       isTrustedBrowserPdfUrl(candidate.url));
   }
 
-  function responseLooksPdf(response, firstChunk = null) {
-    const contentType = getHeader(response.headers, "content-type").toLowerCase();
-    const contentDisposition = getHeader(response.headers, "content-disposition").toLowerCase();
-    let pdfHeader = false;
-    if (firstChunk && firstChunk.length >= 5) {
-      // ISO 32000 readers accept the PDF header within the first 1024 bytes.
-      const limit = Math.min(firstChunk.length - 4, 1024);
-      for (let index = 0; index <= limit; index += 1) {
-        if (firstChunk[index] === 0x25 &&
-            firstChunk[index + 1] === 0x50 &&
-            firstChunk[index + 2] === 0x44 &&
-            firstChunk[index + 3] === 0x46 &&
-            firstChunk[index + 4] === 0x2D) {
-          pdfHeader = true;
-          break;
-        }
+  function chunkHasPdfHeader(firstChunk) {
+    if (!firstChunk || firstChunk.length < 5) return false;
+    // ISO 32000 readers accept the PDF header within the first 1024 bytes.
+    const limit = Math.min(firstChunk.length - 4, 1024);
+    for (let index = 0; index <= limit; index += 1) {
+      if (firstChunk[index] === 0x25 &&
+          firstChunk[index + 1] === 0x50 &&
+          firstChunk[index + 2] === 0x44 &&
+          firstChunk[index + 3] === 0x46 &&
+          firstChunk[index + 4] === 0x2D) {
+        return true;
       }
     }
+    return false;
+  }
 
-    return contentType.includes("application/pdf") ||
-      contentType.includes("/pdf") ||
-      /(?:filename\*?\s*=|inline).*\.pdf(?:["';\s]|$)/i.test(contentDisposition) ||
-      pdfHeader;
+  function responseLooksPdf(_response, firstChunk = null) {
+    // Content-Type and Content-Disposition are not proof. Login pages often
+    // advertise application/pdf and then return HTML. Require %PDF-.
+    return chunkHasPdfHeader(firstChunk);
   }
 
   function responseLooksDefinitelyHtml(response) {
@@ -328,6 +325,7 @@
     buildPublisherPdfCandidates,
     preparePdfCandidates,
     shouldFastDownloadCandidate,
+    chunkHasPdfHeader,
     responseLooksPdf,
     responseLooksDefinitelyHtml,
     prefixLooksLikeMarkup,

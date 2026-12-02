@@ -742,6 +742,7 @@
       if (perf.fallbackUsed) parts.push("页面回退");
       if (Number.isFinite(perf.durationMs) && perf.durationMs > 0) parts.push(`${perf.durationMs}ms`);
     }
+    if (response?.unverified) parts.push("尚未确认 PDF 文件头");
     if (response && !response.ok && !response.success) {
       parts.push(formatPdfDownloadError(response));
     }
@@ -1199,8 +1200,13 @@
         const analysis = removeMetacard(true);
         injectMetacard(analysis);
 
-        // Auto Log to history as 'visited'
-        logFootprint("visited");
+        // Auto-log only on a known publisher profile with a real DOI. A page that
+        // merely looks academic should not write itself into the reading library.
+        const visitDoi = window.PaperPilotCore?.metadata?.normalizeDoi?.(paperMeta.doi) || "";
+        const visitProfile = getCurrentSiteProfile();
+        if (visitDoi && visitProfile && visitProfile.id && visitProfile.id !== "unknown") {
+          logFootprint("visited");
+        }
 
         // 3. Handle Auto-Redirect if enabled
         getPublicSettings(["auto_redirect", "pdf_landing_cache"], (config) => {
@@ -1245,7 +1251,7 @@
       "enable_journal_copy_bib_btn", "enable_journal_open_landing_btn",
       "enable_ccf_badge", "enable_core_badge", "enable_warn_badge", "enable_if_badge",
       "enable_cas_badge", "enable_jcr_badge", "enable_cite_badge", "enable_pdf_badge",
-      "metacard_pinned", "ai_preset"
+      "enable_page_diagnostics", "metacard_pinned", "ai_preset"
     ];
     if (!redrawKeys.some(key => changed.has(key))) return;
     const preserveAnalysis = !["enable_metacard", "enable_ai_summary_btn", "ai_preset"].some(key => changed.has(key));
@@ -1612,6 +1618,7 @@
       "enable_jcr_badge",
       "enable_cite_badge",
       "enable_pdf_badge",
+      "enable_page_diagnostics",
       "metacard_pinned"
     ], (config) => {
       if (renderGeneration !== cardRenderGeneration || pageGeneration !== initGeneration || !paperMeta) return;
@@ -1707,11 +1714,14 @@
             </div>
           </div>
 
+          ${config.enable_pdf_badge !== false ? `
           <!-- Status Banner -->
           <div class="pp-jc-status-banner ${paperMeta.pdfUrl ? 'pp-status-ok' : 'pp-status-warn'}">
             <span class="pp-status-dot"></span>
             <span>${paperMeta.pdfUrl ? '检测到 PDF 候选 · 下载时自动校验' : '暂无 PDF 地址 · 可打开文献或复制引用'}</span>
           </div>
+          ` : ''}
+          ${config.enable_page_diagnostics ? '<div class="pp-jc-pdf-diag" id="pp-jc-pdf-diag"></div>' : ''}
 
           <!-- Metadata DOI Field -->
           <div class="pp-jc-meta-field">
@@ -1867,6 +1877,7 @@
       `;
 
       document.body.appendChild(cardEl);
+      if (config.enable_page_diagnostics) updatePdfDiagnostics(lastPdfDownloadStatus);
       pendingAnalysis = null;
       if (preservedAnalysis && config.enable_ai_summary_btn !== false) {
         cardEl.querySelector(".pp-jc-ai-section")?.replaceWith(preservedAnalysis);
@@ -2150,8 +2161,9 @@
           }, (response) => {
             if (response && response.success) {
               const savedPath = response.filename ? `：${response.filename}` : "";
+              const unverifiedNote = response.unverified ? "（尚未确认 PDF 文件头，若打开的是登录页请改从出版商按钮下载）" : "";
               updatePdfDiagnostics(response);
-              showToast(`PDF 下载任务已创建${savedPath}`);
+              showToast(`PDF 下载任务已创建${savedPath}${unverifiedNote}`);
               logFootprint("downloaded", cardMeta);
             } else {
               updatePdfDiagnostics(response);
@@ -2574,6 +2586,21 @@
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("popstate", checkRoute, { passive: true });
     window.addEventListener("hashchange", checkRoute, { passive: true });
+    const historyRestores = [];
+    ["pushState", "replaceState"].forEach(method => {
+      const original = history[method];
+      if (typeof original !== "function" || original.__ppJournalRoute) return;
+      const wrapped = function(...args) {
+        const result = original.apply(this, args);
+        try { checkRoute(); } catch (_) {}
+        return result;
+      };
+      wrapped.__ppJournalRoute = true;
+      history[method] = wrapped;
+      historyRestores.push(() => {
+        if (history[method] === wrapped) history[method] = original;
+      });
+    });
     window.navigation?.addEventListener?.("navigate", checkRoute);
     window.addEventListener("pagehide", () => {
       disposed = true;
@@ -2586,6 +2613,7 @@
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("popstate", checkRoute);
       window.removeEventListener("hashchange", checkRoute);
+      historyRestores.forEach(restore => restore());
       window.navigation?.removeEventListener?.("navigate", checkRoute);
       globalThis.__PAPERPILOT_JOURNAL_ROUTE_WATCHER__ = false;
     }, { once: true });

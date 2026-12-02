@@ -10,10 +10,9 @@
     if (document.visibilityState === "hidden") return "";
     if (String(document.contentType || "").toLowerCase().includes("application/pdf")) return "pdf-document";
 
-    const text = `${window.location.href} ${document.title || ""}`;
-    const hasDoiRoute = /\b10(?:\.|%2e)\d{4,9}(?:\/|%2f)/i.test(text);
+    const hasDoiRoute = /\b10(?:\.|%2e)\d{4,9}(?:\/|%2f)/i.test(window.location.href);
     const directPdfControl = document.querySelector(PDF_SEL);
-    if (directPdfControl || hasDoiRoute) return directPdfControl ? "pdf-control" : "doi-route";
+    if (hasDoiRoute) return directPdfControl ? "pdf-control" : "doi-route";
     if (document.querySelector("meta[name='citation_pdf_url' i],meta[name='bepress_citation_pdf_url' i],link[type='application/pdf']")) return "pdf-metadata";
 
     const titleMeta = document.querySelector("meta[name='citation_title' i],meta[name='dc.title' i],meta[property='og:title']");
@@ -88,10 +87,18 @@
     timers.add(t);
   }
 
+  function armStopTimer() {
+    clearTimeout(stopTimer);
+    timers.delete(stopTimer);
+    stopTimer = setTimeout(stop, 30000);
+    timers.add(stopTimer);
+  }
+
   function attachObservers() {
     if (destroyed || globalThis.__PAPERPILOT_JOURNAL_LOADED__) return;
     const makeObs = delay => new MutationObserver(m => {
       if (!mutationMayExposeAcademicSignal(m)) return;
+      armStopTimer();
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(check, delay);
     });
@@ -108,9 +115,7 @@
       attach();
       setTimeout(attach, 500);
     }
-    clearTimeout(stopTimer);
-    stopTimer = setTimeout(stop, 30000);
-    timers.add(stopTimer);
+    armStopTimer();
   }
 
   function onUrlChange() {

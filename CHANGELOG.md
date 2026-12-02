@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.0.10 - 2026-12-02
+
+### Fixed
+- Keep a unique citation DOI when a lower-priority generic identifier disagrees. JSON-LD and profile selectors at priority 85 or above still mark a real conflict as ambiguous.
+- Confirm PDF downloads with the `%PDF-` header. Replay only cache records marked verified, and label page-context or Save As downloads that could not be checked.
+- Rewrite hyphenated hosts only on real proxy names, and keep RSC and IEEE PDF links on the campus proxy origin.
+- Match Nature Index titles with volume or article locators, and allow a society acronym only after a multi-word title. `Science Elsevier` and `Inorganic Chemistry Elsevier` stay unmatched.
+- Split `Family, Given` author lists on semicolons and `and` without breaking the comma inside each name. Leave an ampersand inside an RIS author, and omit CSL `issued` for a non-numeric year.
+- Rebind a Scholar card when its title, link, or author line changes, and say when a Scholar PDF download was not header-checked.
+- Activate the journal runtime for a DOI, citation metadata, or scholarly JSON-LD. A lone PDF link no longer injects it. The detector keeps watching while academic markup is still arriving.
+
+### Added
+- Load the journal card on Project MUSE, read Wanfang authors from the page, and show the PDF diagnostic line when page diagnostics are enabled.
+- Recognize newer Nature Index titles, including Nature Cancer, Nature Aging, Nature Metabolism, Nature Food, and Nature Synthesis.
+
+### Verification
+- `npm run verify`: lint, 171 tests, and E2E fixtures.
+
 ## v4.0.9 - 2026-10-27
 
 ### Added & Fixed

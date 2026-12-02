@@ -96,6 +96,28 @@ test("DOI evidence uses source priority and refuses conflicting corroboration", 
   assert.equal(m.selectDoiEvidence([primary,{source:"metadata",priority:90,values:"10.1000/two"}]).doi,"");
   assert.equal(m.selectDoiEvidence([primary,{source:"url",priority:80,values:"10.1000/two"},{source:"jsonld",priority:90,values:"10.1000/one"}]).doi,"");
   assert.equal(m.selectDoiEvidence([{source:"doi",priority:100,values:"10.1000/correct"},{source:"dc",priority:70,values:"10.1000/wrong"}]).doi,"10.1000/correct");
+  const crossTier = m.selectDoiEvidence([
+    {source:"doi-metadata",priority:100,authoritative:true,values:"10.1000/wrong"},
+    {source:"article-jsonld",priority:90,authoritative:true,values:"10.1000/correct"}
+  ]);
+  assert.equal(crossTier.doi, "");
+  assert.equal(crossTier.ambiguous, true);
+  assert.equal(m.selectDoiEvidence([
+    {source:"doi-metadata",priority:100,authoritative:true,values:"10.1000/same"},
+    {source:"article-jsonld",priority:90,authoritative:true,values:"10.1000/same"}
+  ]).doi, "10.1000/same");
+  const genericIdentifier = m.selectDoiEvidence([
+    {source:"doi-metadata",priority:100,authoritative:true,values:"10.1000/citation"},
+    {source:"dc.identifier",priority:70,authoritative:true,values:"10.1000/generic"}
+  ]);
+  assert.equal(genericIdentifier.doi, "10.1000/citation");
+  assert.equal(genericIdentifier.ambiguous, false);
+  const profileConflict = m.selectDoiEvidence([
+    {source:"doi-metadata",priority:100,authoritative:true,values:"10.1000/citation"},
+    {source:"profile-selector",priority:85,authoritative:true,values:"10.1000/profile"}
+  ]);
+  assert.equal(profileConflict.doi, "");
+  assert.equal(profileConflict.ambiguous, true);
   assert.equal(m.selectDoiEvidence([{source:"url",priority:80,values:"10.1000/one"},{source:"canonical",priority:80,values:"10.1000/two"}]).ambiguous,true);
 });
 

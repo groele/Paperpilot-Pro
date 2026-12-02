@@ -492,6 +492,14 @@
   color: #d97706 !important;
 }
 
+.pp-jc-pdf-diag {
+  font-size: 10.5px !important;
+  line-height: 1.45 !important;
+  color: var(--pp-text-muted) !important;
+  padding: 0 2px 8px !important;
+  word-break: break-word !important;
+}
+
 .pp-status-dot {
   width: 7px !important;
   height: 7px !important;

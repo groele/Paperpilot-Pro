@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PaperPilot Pro - 一体化学术科研智能助手",
-  "version": "4.0.9",
-  "description": "打通谷歌学术与期刊页的闭环检索与直链工具，内置自然指数高亮、本地无感双滑块过滤、去重折叠、跨域PDF探测、影响因子与分区展示及本地AI文献总结。",
+  "version": "4.0.10",
+  "description": "打通谷歌学术与期刊页的闭环检索与直链工具，内置自然指数高亮、引用与年份排序、去重折叠、跨域PDF探测、影响因子与分区展示及本地AI文献总结。",
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -35,8 +35,7 @@
         "*://scholar.google.com.hk/*",
         "*://scholar.google.com.sg/*",
         "*://scholar.google.co.jp/*",
-        "*://scholar.google.co.uk/*",
-        "*://xueshu.baidu.com/*"
+        "*://scholar.google.co.uk/*"
       ],
       "js": [
         "core/messaging.js",
@@ -68,6 +67,7 @@
         "*://pubs.acs.org/*",
         "*://*.ieee.org/*",
         "*://arxiv.org/*",
+        "*://www.arxiv.org/*",
         "*://openreview.net/*",
         "*://aclanthology.org/*",
         "*://proceedings.mlr.press/*",
@@ -97,6 +97,7 @@
         "*://dl.acm.org/*",
         "*://*.jstor.org/*",
         "*://*.projecteuclid.org/*",
+        "*://*.muse.jhu.edu/*",
         "*://jstage.jst.go.jp/*",
         "*://pubmed.ncbi.nlm.nih.gov/*",
         "*://pmc.ncbi.nlm.nih.gov/*",

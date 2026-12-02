@@ -175,6 +175,7 @@ const initPopup = () => {
   const configCasBadge = document.getElementById("setting-enable-cas-badge");
   const configJcrBadge = document.getElementById("setting-enable-jcr-badge");
   const configCiteBadge = document.getElementById("setting-enable-cite-badge");
+  const configPdfBadge = document.getElementById("setting-enable-pdf-badge");
 
   // Feature status dots
   const statusNi = document.getElementById("status-ni");
@@ -590,7 +591,10 @@ const initPopup = () => {
     }
     const host = url.hostname.toLowerCase();
     const path = url.pathname.toLowerCase();
-    if (host.includes("scholar.google.") || host === "xueshu.baidu.com") {
+    if (host === "xueshu.baidu.com") {
+      return { type: "inactive", label: "百度学术页：检索增强只覆盖 Google Scholar" };
+    }
+    if (host.includes("scholar.google.")) {
       return { type: "scholar", label: "学术检索页：Scholar 增强模块应激活" };
     }
     const journalHosts = [
@@ -759,6 +763,7 @@ const initPopup = () => {
     "enable_cas_badge",
     "enable_jcr_badge",
     "enable_cite_badge",
+    "enable_pdf_badge",
     "enable_scholar_copy_gbt_btn",
     "enable_scholar_star_btn",
     "enable_journal_citation_tools",
@@ -826,6 +831,7 @@ const initPopup = () => {
     configCasBadge.checked = config.enable_cas_badge !== false;
     configJcrBadge.checked = config.enable_jcr_badge !== false;
     configCiteBadge.checked = config.enable_cite_badge !== false;
+    if (configPdfBadge) configPdfBadge.checked = config.enable_pdf_badge !== false;
 
     if (configScholarCopyGbtBtn) configScholarCopyGbtBtn.checked = config.enable_scholar_copy_gbt_btn !== false;
     if (configScholarStarBtn) configScholarStarBtn.checked = config.enable_scholar_star_btn !== false;
@@ -1098,6 +1104,7 @@ const initPopup = () => {
   configCasBadge.onchange = () => saveSetting("enable_cas_badge", configCasBadge.checked, "中科院分区徽章显示已同步");
   configJcrBadge.onchange = () => saveSetting("enable_jcr_badge", configJcrBadge.checked, "JCR 分区指标显示已同步");
   configCiteBadge.onchange = () => saveSetting("enable_cite_badge", configCiteBadge.checked, "被引量徽章显示已同步");
+  if (configPdfBadge) configPdfBadge.onchange = () => saveSetting("enable_pdf_badge", configPdfBadge.checked, "PDF 状态显示已同步");
 
   function applyPopupCustomLayout(settings = {}) {
     const heatmapCard = document.getElementById("footprint-heatmap-card");
@@ -1478,6 +1485,7 @@ const initPopup = () => {
         enable_cas_badge: configCasBadge,
         enable_jcr_badge: configJcrBadge,
         enable_cite_badge: configCiteBadge,
+        enable_pdf_badge: configPdfBadge,
         auto_redirect: configRedirect,
         pdf_download_save_as: configPdfDownloadSaveAs
       };

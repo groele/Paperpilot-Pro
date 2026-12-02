@@ -16,7 +16,7 @@
     { name: "ACS Central Science", aliases: ["acs central science", "acs cent sci"] },
     { name: "ACS Nano", aliases: ["acs nano"] },
     { name: "Analytical Chemistry", aliases: ["analytical chemistry", "anal chem"] },
-    { name: "Angewandte Chemie International Edition", aliases: ["angewandte chemie international edition", "angewandte chemie", "angew chem int ed", "angew chem", "angewandte"] },
+    { name: "Angewandte Chemie International Edition", aliases: ["angewandte chemie international edition", "angewandte chemie", "angew chem int ed", "angew chem"] },
     { name: "Chemical Communications", aliases: ["chemical communications", "chem commun", "chem comm"] },
     { name: "Chemical Science", aliases: ["chemical science", "chem sci"] },
     { name: "Chemistry of Materials", aliases: ["chemistry of materials", "chem mater"] },
@@ -137,13 +137,22 @@
     { name: "Hepatology", aliases: ["hepatology"] },
     { name: "Journal of the American College of Cardiology", aliases: ["journal of the american college of cardiology", "j am coll cardiol", "jacc"] },
     { name: "Journal of Hepatology", aliases: ["journal of hepatology", "j hepatol"] },
-    { name: "Nature Mental Health", aliases: ["nature mental health", "nat ment health"] }
+    { name: "Nature Mental Health", aliases: ["nature mental health", "nat ment health"] },
+    { name: "Nature Aging", aliases: ["nature aging", "nat aging"] },
+    { name: "Nature Biomedical Engineering", aliases: ["nature biomedical engineering", "nat biomed eng"] },
+    { name: "Nature Cancer", aliases: ["nature cancer", "nat cancer"] },
+    { name: "Nature Computational Science", aliases: ["nature computational science", "nat comput sci"] },
+    { name: "Nature Food", aliases: ["nature food", "nat food"] },
+    { name: "Nature Human Behaviour", aliases: ["nature human behaviour", "nature human behavior", "nat hum behav"] },
+    { name: "Nature Machine Intelligence", aliases: ["nature machine intelligence", "nat mach intell"] },
+    { name: "Nature Metabolism", aliases: ["nature metabolism", "nat metab"] },
+    { name: "Nature Synthesis", aliases: ["nature synthesis", "nat synth"] }
   ]);
 
   // Specific single-word names that MUST NOT match as substrings in other compound titles
   const SINGLE_WORD_JOURNALS = new Set([
     "nature", "science", "cell", "geology", "blood", "gut", "hepatology",
-    "circulation", "ecology", "immunity", "neuron", "macromolecules", "angewandte"
+    "circulation", "ecology", "immunity", "neuron", "macromolecules"
   ]);
 
   // Negative patterns that are commonly mistaken for NI journals due to keyword collisions
@@ -231,6 +240,18 @@
     return false;
   }
 
+  function suffixIsVolumeOrAlias(suffix, normalizedAliases, allowSocietyTail = false) {
+    const trimmed = String(suffix || "").trim();
+    if (!trimmed) return true;
+    if (/^\d[\d\s]*$/.test(trimmed)) return true;
+    // Article locators such as "e123" or "21 e123".
+    if (/^(?:\d+\s+)?e\d+$/i.test(trimmed)) return true;
+    // Society acronyms only, and only for multi-word titles. A commercial
+    // publisher name such as Elsevier is a different venue string.
+    if (allowSocietyTail && /^(?:\d[\d\s]*\s+)?(?:aps|acs|rsc|ieee|iop)$/i.test(trimmed)) return true;
+    return normalizedAliases.includes(trimmed);
+  }
+
   function getNatureIndexMatch(journalOrVenue) {
     if (!journalOrVenue) return null;
     const clean = normalizeJournalName(journalOrVenue);
@@ -257,18 +278,20 @@
       return { matched: true, canonicalName: entry.name, matchedQuery: clean };
     }
     if (clean.startsWith("nature ")) {
-      // Must exactly match one of our approved Nature titles
-      for (const entry of NATURE_INDEX_ENTRIES) {
-        if (entry.name.toLowerCase().startsWith("nature ")) {
-          const entryClean = normalizeJournalName(entry.name);
-          if (clean === entryClean || clean.startsWith(entryClean + " ")) {
+      // Same suffix rule as multi-word journals: only a volume/year tail or a
+      // known alias may follow an approved Nature title. "Nature Communications
+      // Biology" is a different journal and must not inherit the shorter name.
+      const natureEntries = NATURE_INDEX_ENTRIES
+        .filter(entry => normalizeJournalName(entry.name).startsWith("nature "))
+        .sort((a, b) => normalizeJournalName(b.name).length - normalizeJournalName(a.name).length);
+      for (const entry of natureEntries) {
+        const normalizedAliases = entry.aliases.map(alias => normalizeJournalName(alias)).filter(Boolean);
+        const phrases = [normalizeJournalName(entry.name), ...normalizedAliases.filter(alias => alias.startsWith("nature "))];
+        for (const phrase of phrases) {
+          if (!phrase || (clean !== phrase && !clean.startsWith(phrase + " "))) continue;
+          const suffix = clean === phrase ? "" : clean.slice(phrase.length).trim();
+          if (suffixIsVolumeOrAlias(suffix, normalizedAliases, true)) {
             return { matched: true, canonicalName: entry.name, matchedQuery: clean };
-          }
-          for (const alias of entry.aliases) {
-            const aliasClean = normalizeJournalName(alias);
-            if (aliasClean.startsWith("nature ") && (clean === aliasClean || clean.startsWith(aliasClean + " "))) {
-              return { matched: true, canonicalName: entry.name, matchedQuery: clean };
-            }
           }
         }
       }
@@ -276,12 +299,15 @@
     }
 
     // 4. For single-word journals ("science", "cell", "geology", "blood", "gut", etc.):
-    // Allow exact word or word followed immediately by volume/issue/year digits (e.g. "Science 2021", "Cell 184")
+    // Allow a volume or article locator only. "Science Elsevier" is not Science.
     for (const singleWord of SINGLE_WORD_JOURNALS) {
       if (singleWord === "nature") continue;
-      const re = new RegExp(`^${singleWord}(?:\\s+\\d.*)?$`);
-      if (re.test(clean)) {
-        const entry = NORMALIZED_LOOKUP.get(singleWord);
+      if (clean !== singleWord && !clean.startsWith(`${singleWord} `)) continue;
+      const entry = NORMALIZED_LOOKUP.get(singleWord);
+      if (!entry) continue;
+      const suffix = clean === singleWord ? "" : clean.slice(singleWord.length).trim();
+      const aliases = entry.aliases.map(alias => normalizeJournalName(alias)).filter(Boolean);
+      if (suffixIsVolumeOrAlias(suffix, aliases)) {
         return { matched: true, canonicalName: entry.name, matchedQuery: clean };
       }
     }
@@ -303,8 +329,7 @@
         const prefixRe = new RegExp(`^(?:the\\s+)?${escaped}(?:\\s+(.*))?$`);
         const match = clean.match(prefixRe);
         if (!match) continue;
-        const suffix = (match[1] || "").trim();
-        if (!suffix || /^\d[\d\s]*$/.test(suffix) || normalizedAliases.includes(suffix)) {
+        if (suffixIsVolumeOrAlias(match[1], normalizedAliases, true)) {
           return { matched: true, canonicalName: entry.name, matchedQuery: clean };
         }
       }

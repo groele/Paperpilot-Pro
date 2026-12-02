@@ -110,6 +110,22 @@ test("Publisher adaptation: extended site profiles, proxy TLD normalization, met
     siteProfiles.normalizeProxyHost("mitpress-de.ezproxy. library.edu".replace(/\s+/g, "")),
     "mitpress.de"
   );
+  assert.equal(
+    siteProfiles.normalizeProxyHost("my-journal-com.university.edu"),
+    "my-journal-com.university.edu"
+  );
+  assert.equal(
+    siteProfiles.normalizeProxyHost("status.proxy.com"),
+    "status.proxy.com"
+  );
+  assert.equal(
+    siteProfiles.normalizeProxyHost("not-a-journal-com.proxy.example.com"),
+    "not-a-journal-com.proxy.example.com"
+  );
+  assert.equal(
+    siteProfiles.normalizeProxyHost("www-nature-com.proxy.library.university.edu"),
+    "www.nature.com"
+  );
 
   // 2. Extended conference & publisher routes
   const springerChapter = siteProfiles.resolve("https://link.springer.com/chapter/10.1007/978-3-031-12345-6_1");
@@ -130,10 +146,16 @@ test("Publisher adaptation: extended site profiles, proxy TLD normalization, met
   const cellAbstract = siteProfiles.resolve("https://www.cell.com/joule/abstract/S2542-4351(24)00123-4");
   assert.equal(cellAbstract.id, "cell");
   assert.equal(cellAbstract.pdfCandidates[0].url, "https://www.cell.com/action/showPdf?pii=S2542-4351(24)00123-4");
+  assert.equal(cellAbstract.pdfCandidates.some(item => /\/joule\/pdf\//.test(item.url)), false);
 
   const europePmc = siteProfiles.resolve("https://europepmc.org/article/PMC/PMC9999999");
   assert.equal(europePmc.id, "europepmc");
   assert.equal(europePmc.pdfCandidates[0].url, "https://europepmc.org/article/PMC/PMC9999999?pdf=render");
+  const europePmcArticles = siteProfiles.resolve("https://europepmc.org/articles/PMC9999999");
+  assert.equal(europePmcArticles.pdfCandidates[0].url, "https://europepmc.org/articles/PMC9999999?pdf=render");
+  const arxivWww = siteProfiles.resolve("https://www.arxiv.org/abs/2601.01234");
+  assert.equal(arxivWww.id, "arxiv");
+  assert.equal(arxivWww.pdfCandidates[0].url, "https://www.arxiv.org/pdf/2601.01234");
 
   const osfPreprint = siteProfiles.resolve("https://osf.io/preprints/socarxiv/abc12");
   assert.equal(osfPreprint.id, "osf");

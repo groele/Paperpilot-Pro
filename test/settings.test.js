@@ -10,7 +10,12 @@ const settings=context.PaperPilotCore.settings;
 test('unset or corrupt preferences resolve consistently without changing valid user choices',()=>{
   assert.equal(settings.value('enable_ai_summary_btn',undefined),false);
   assert.equal(settings.value('enable_ai_summary_btn',true),true);
-  assert.equal(settings.value('enable_ai_summary_btn','true'),false);
+  assert.equal(settings.value('enable_ai_summary_btn','true'),true);
+  assert.equal(settings.value('enable_ai_summary_btn','1'),true);
+  assert.equal(settings.value('enable_badges','false'),false);
+  assert.equal(settings.value('enable_badges','0'),false);
+  assert.equal(settings.value('enable_ai_summary_btn','maybe'),false);
+  assert.equal(settings.value('enable_badges','maybe'),true);
   assert.equal(settings.value('appearance_mode','invalid'), 'light');
   assert.equal(settings.withDefaults({enable_pdf_download_btn:true}).enable_pdf_download_btn,true);
 });

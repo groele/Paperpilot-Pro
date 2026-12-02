@@ -305,13 +305,27 @@ function loadBackgroundHarness(options = {}) {
     console: { log() {}, warn() {}, error() {} },
     fetch: async (url, options = {}) => {
       calls.fetches.push({ url, method: options.method || "GET" });
-      if (fetchResponse) return fetchResponse(url);
+      if (fetchResponse) return fetchResponse(url, options);
+      const method = String(options.method || "GET").toUpperCase();
+      const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37]);
       return {
         ok: true,
-        status: 200,
+        status: method === "HEAD" ? 200 : 206,
         url,
-        headers: { get: name => String(name).toLowerCase() === "content-type" ? (options.fetchMime || "application/pdf") : "" },
-        body: null
+        headers: { get: name => String(name).toLowerCase() === "content-type" ? "application/pdf" : "" },
+        body: method === "HEAD" ? null : {
+          getReader() {
+            let sent = false;
+            return {
+              async read() {
+                if (sent) return { done: true };
+                sent = true;
+                return { done: false, value: pdfBytes };
+              },
+              async cancel() {}
+            };
+          }
+        }
       };
     },
     PaperPilotCore: {},
@@ -527,16 +541,35 @@ test("sanitizer escapes page-controlled text and attributes", () => {
 test("PDF responses classify HTML, auth, timeout and confirmed PDFs", () => {
   const core = loadCore("core/messaging.js", "core/pdf.js");
 
-  const confirmedPdf = core.pdf.classifyPdfResponse({
+  const headerOnly = core.pdf.classifyPdfResponse({
     ok: true,
     status: 200,
     headers: { "content-type": "application/pdf" },
     url: "https://example.org/paper"
   });
+  assert.equal(headerOnly.valid, false);
+  assert.equal(headerOnly.errorCode, "PDF_NOT_CONFIRMED");
+
+  const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34]);
+  const confirmedPdf = core.pdf.classifyPdfResponse({
+    ok: true,
+    status: 200,
+    headers: { "content-type": "application/pdf" },
+    url: "https://example.org/paper"
+  }, pdfBytes);
   assert.equal(confirmedPdf.valid, true);
   assert.equal(confirmedPdf.errorCode, null);
   assert.equal(confirmedPdf.reason, "pdf-response");
   assert.equal(confirmedPdf.finalUrl, "https://example.org/paper");
+
+  const disguised = core.pdf.classifyPdfResponse({
+    ok: true,
+    status: 200,
+    headers: { "content-type": "application/pdf" },
+    url: "https://example.org/login"
+  }, new Uint8Array(Buffer.from("<!doctype html><title>Login</title>")));
+  assert.equal(disguised.valid, false);
+  assert.equal(disguised.errorCode, "PDF_HTML_RESPONSE");
 
   assert.equal(core.pdf.classifyPdfResponse({
     ok: true,
@@ -627,20 +660,40 @@ test("PDF verifier accumulates split stream chunks and hedges only when HEAD is 
 
   const headOnlyCalls = [];
   const headOnly = core.pdfVerifier.create({
-    hedgeDelayMs: 20,
+    hedgeDelayMs: 0,
     fetchImpl: async (_url, options) => {
       headOnlyCalls.push(options.method);
       return { ok: true, status: 200, url: "https://example.org/direct.pdf", headers: { "content-type": "application/pdf" } };
     }
   });
-  assert.equal((await headOnly.verify("https://example.org/direct.pdf")).valid, true);
-  assert.deepEqual(headOnlyCalls, ["HEAD"]);
+  assert.equal((await headOnly.verify("https://example.org/direct.pdf")).valid, false);
+  assert.ok(headOnlyCalls.includes("HEAD"));
+  assert.ok(headOnlyCalls.includes("GET"));
 
+  const pdfPrefix = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37]);
   const headRejectsGetWorks = core.pdfVerifier.create({
     hedgeDelayMs: 0,
     fetchImpl: async (_url, options) => options.method === "HEAD"
       ? { ok: false, status: 404, url: "https://example.org/head-disabled", headers: {} }
-      : { ok: true, status: 206, url: "https://example.org/head-disabled", headers: { "content-type": "application/pdf" } }
+      : {
+          ok: true,
+          status: 206,
+          url: "https://example.org/head-disabled",
+          headers: { "content-type": "application/octet-stream" },
+          body: {
+            getReader() {
+              let sent = false;
+              return {
+                async read() {
+                  if (sent) return { done: true };
+                  sent = true;
+                  return { done: false, value: pdfPrefix };
+                },
+                async cancel() {}
+              };
+            }
+          }
+        }
   });
   const recovered = await headRejectsGetWorks.verify("https://example.org/head-disabled");
   assert.equal(recovered.valid, true, "GET verification must recover when a publisher rejects HEAD");
@@ -803,6 +856,9 @@ test("site profiles expose DOI, PDF, metadata and challenge signals for common p
     ["acs", "https://pubs.acs.org/doi/10.1021/acs.nanolett.5c00001", "https://pubs.acs.org/doi/pdf/10.1021/acs.nanolett.5c00001"],
     ["rsc", "https://pubs.rsc.org/en/content/articlelanding/2026/nr/d6nr00001a", "https://pubs.rsc.org/en/content/articlepdf/2026/nr/d6nr00001a"],
     ["ieee", "https://ieeexplore.ieee.org/document/1234567", "https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=1234567"],
+    ["rsc", "https://www.rsc.org/en/content/articlelanding/2026/nr/d6nr00001a", "https://pubs.rsc.org/en/content/articlepdf/2026/nr/d6nr00001a"],
+    ["ieee", "https://spectrum.ieee.org/quantum-sensor-story", ""],
+    ["scitation", "https://aip.scitation.org/doi/10.1121/1.1234567", ""],
     ["sciencedirect", "https://www.sciencedirect.com/science/article/pii/S1234567890", ""],
     ["mdpi", "https://www.mdpi.com/2072-4292/18/1/123", "https://www.mdpi.com/2072-4292/18/1/123/pdf"],
     ["frontiers", "https://www.frontiersin.org/articles/10.3389/fphy.2026.1234567/full", "https://www.frontiersin.org/articles/10.3389/fphy.2026.1234567/pdf"],
@@ -830,6 +886,29 @@ test("site profiles expose DOI, PDF, metadata and challenge signals for common p
       assert.match(profile.pdfCandidates[0].confidence, /^(high|medium|low)$/);
     }
   }
+  const spectrum = core.siteProfiles.resolve("https://spectrum.ieee.org/quantum-sensor-story");
+  assert.equal(spectrum.id, "ieee");
+  assert.equal(spectrum.pdfCandidates.length, 0);
+  const scitation = core.siteProfiles.resolve("https://aip.scitation.org/doi/10.1121/1.1234567");
+  assert.equal(scitation.id, "scitation");
+  assert.equal(scitation.pdfCandidates.length, 0);
+
+  const proxiedRsc = core.siteProfiles.resolve("https://www-rsc-org.proxy.library.university.edu/en/content/articlelanding/2026/nr/d6nr00001a");
+  assert.equal(proxiedRsc.id, "rsc");
+  assert.equal(proxiedRsc.pdfCandidates[0].url, "https://www-rsc-org.proxy.library.university.edu/en/content/articlepdf/2026/nr/d6nr00001a");
+  const proxiedIeee = core.siteProfiles.resolve("https://ieeexplore-ieee-org.ezproxy.stanford.edu/document/1234567");
+  assert.equal(proxiedIeee.id, "ieee");
+  assert.equal(proxiedIeee.pdfCandidates[0].url, "https://ieeexplore-ieee-org.ezproxy.stanford.edu/stamp/stamp.jsp?tp=&arnumber=1234567");
+
+  const lancetPii = core.siteProfiles.resolve("https://www.thelancet.com/journals/lancet/article/PIIS0140673624000011");
+  assert.equal(lancetPii.pdfCandidates.length, 1);
+  assert.equal(lancetPii.pdfCandidates[0].url, "https://www.thelancet.com/action/showPdf?pii=S0140673624000011");
+  const lancetLanding = core.siteProfiles.resolve("https://www.thelancet.com/article/PIIS0140673624000011/fulltext");
+  assert.equal(lancetLanding.pdfCandidates[0].url, "https://www.thelancet.com/action/showPdf?pii=S0140673624000011");
+  assert.equal(lancetLanding.pdfCandidates.some(item => item.url.endsWith("/fulltext")), false);
+  const lancetAbstract = core.siteProfiles.resolve("https://www.thelancet.com/journals/lancet/article/PIIS0140673624000011/abstract");
+  assert.equal(lancetAbstract.pdfCandidates[0].url, "https://www.thelancet.com/action/showPdf?pii=S0140673624000011");
+  assert.equal(lancetAbstract.pdfCandidates.some(item => /\/abstract\/pdf$|\/pdf$/.test(item.url)), true);
 });
 
 test("IOP presentation routes do not become part of the DOI", () => {
@@ -938,6 +1017,7 @@ test('record edits address stable identity across concurrent page additions; und
   await sandbox.addFootprint({title:'Third article',doi:'10.1000/third'});
   const restored = await sandbox.mutateHistoryItem({restore:deleted.removed,index:deleted.index});
   assert.equal(restored.history.length,3);
+  assert.equal(restored.history[0].id,key);
   assert.equal(restored.history.find(row=>row.id===key).notes,'After edit');
   const conflict = await sandbox.mutateHistoryItem({key,patch:{doi:'10.1000/third'}});
   assert.equal(conflict.errorCode,'HISTORY_DUPLICATE');
@@ -1028,7 +1108,7 @@ test("background PDF downloads cache successful request keys and expose performa
   assert.match(source, /verificationMode/);
 });
 
-test("high-confidence PDF dispatch creates the native Chrome task before blocking verification", async () => {
+test("high-confidence PDF dispatch waits until a Range probe sees the PDF header", async () => {
   const { sandbox, calls } = loadBackgroundHarness();
   const candidate = {
     url: "https://repository.example/article.pdf",
@@ -1036,45 +1116,69 @@ test("high-confidence PDF dispatch creates the native Chrome task before blockin
     reason: "explicit PDF button",
     score: 96
   };
-  const startedAt = performance.now();
   const result = await sandbox.downloadPdf(candidate.url, "article.pdf", [candidate]);
-  const elapsedMs = performance.now() - startedAt;
 
   assert.equal(result.ok, true);
-  assert.equal(result.diagnostics.verificationMode, "native-guarded");
-  assert.equal(result.diagnostics.discoveryMode, "native-direct");
+  assert.equal(result.diagnostics.verificationMode, "verified");
   assert.equal(calls.downloads.length, 1);
   assert.equal(calls.downloads[0].url, candidate.url);
-  assert.ok(result.diagnostics.durationMs < 50, `reported dispatch took ${result.diagnostics.durationMs} ms`);
-  assert.ok(elapsedMs < 100, `native dispatch took ${elapsedMs.toFixed(1)} ms`);
+  assert.ok(calls.fetches.some(item => item.method === "GET"));
 });
 
-test("accepted native PDF tasks survive ambiguous MIME and mismatched background probes", async () => {
-  const { sandbox, calls, listeners } = loadBackgroundHarness({ fetchMime: "text/html" });
+test("an old PDF cache entry without a verified header is not replayed", async () => {
+  const { sandbox, storageData, calls } = loadBackgroundHarness();
+  const url = "https://repository.example/article.pdf";
+  storageData.pdf_download_cache[url] = {
+    ok: true,
+    cachedAt: Date.now(),
+    url: "https://publisher.example/login.html",
+    source: "legacy-unverified"
+  };
+  const result = await sandbox.downloadPdf(url, "article.pdf", [{
+    url,
+    source: "explicit-pdf-control",
+    reason: "explicit PDF button",
+    score: 96
+  }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.unverified, false);
+  assert.equal(result.diagnostics.verificationMode, "verified");
+  assert.equal(calls.downloads[0].url, url);
+  assert.ok(calls.fetches.some(item => item.method === "GET"));
+});
+
+test("HTML responses advertised as PDF are not saved", async () => {
+  const { sandbox, calls } = loadBackgroundHarness({
+    fetchResponse: () => ({
+      ok: true,
+      status: 200,
+      headers: { get: name => String(name).toLowerCase() === "content-type" ? "application/pdf" : "" },
+      body: {
+        getReader() {
+          let sent = false;
+          return {
+            async read() {
+              if (sent) return { done: true };
+              sent = true;
+              return { done: false, value: new Uint8Array(Buffer.from("<!doctype html><title>Login</title>")) };
+            },
+            async cancel() {}
+          };
+        }
+      }
+    })
+  });
   const candidate = {
-    url: "https://publisher.example/article.pdf",
+    url: "https://publisher.example/doi/pdf/10.1000/example",
     source: "explicit-pdf-control",
     reason: "explicit PDF button",
     score: 96
   };
   const result = await sandbox.downloadPdf(candidate.url, "article.pdf", [candidate]);
-  let filenameSuggestion = null;
 
-  listeners.filename({
-    id: result.downloadId,
-    url: candidate.url,
-    finalUrl: candidate.url,
-    mime: "application/octet-stream",
-    filename: "article.pdf"
-  }, suggestion => {
-    filenameSuggestion = suggestion;
-  });
-  await new Promise(resolve => setTimeout(resolve, 25));
-
-  assert.equal(result.ok, true);
-  assert.equal(calls.downloads.length, 1);
-  assert.equal(calls.cancellations.length, 0);
-  assert.equal(filenameSuggestion.filename, "PaperPilot Pro/article.pdf");
+  assert.equal(result.ok, false);
+  assert.equal(result.errorCode, "PDF_NOT_CONFIRMED");
+  assert.equal(calls.downloads.length, 0);
 });
 
 test("favorites persist through later footprint events and stay visible to the Popup filter", async () => {
@@ -1187,10 +1291,7 @@ test("Chrome download path exposes transport, fallback and discovery diagnostics
   assert.match(source, /pdfVerificationSingleFlight/);
   assert.match(source, /PDF_SIGNED_URL_CACHE_TTL_MS/);
   assert.match(source, /world: "MAIN"/);
-  assert.match(source, /shouldDispatchNativeImmediately/);
-  assert.match(source, /verifyNativeDownloadInBackground/);
-  assert.match(source, /verificationMode: "native-guarded"/);
-  assert.match(source, /discoveryMode: "native-direct"/);
+  assert.doesNotMatch(source, /shouldDispatchNativeImmediately|verifyNativeDownloadInBackground|native-guarded|trusted-fallback-unverified/);
   assert.doesNotMatch(source, /readAsDataURL|startDataUrlPdfDownload|page-data-url/);
 });
 
@@ -1218,6 +1319,9 @@ test("broad detector activates for DOI and PDF controls without full-document ob
 
   assert.match(source, /hasDoiRoute/);
   assert.match(source, /directPdfControl/);
+  assert.match(source, /if \(hasDoiRoute\) return directPdfControl \? "pdf-control" : "doi-route"/);
+  assert.doesNotMatch(source, /if \(directPdfControl \|\| hasDoiRoute\)/);
+  assert.match(source, /armStopTimer/);
   assert.match(source, /bodyObserver/);
   assert.match(source, /mutationMayExposeAcademicSignal/);
   assert.doesNotMatch(source, /observer\.observe\(document\.documentElement/);
@@ -1526,7 +1630,22 @@ test("Nature Index matching accurately identifies top journals and strictly reje
     "Proceedings of the National Academy of Sciences",
     "Geology",
     "Neuron",
-    "The Lancet"
+    "The Lancet",
+    "Nature Communications 15",
+    "Nature Methods e123",
+    "Nature Cancer",
+    "Nature Aging",
+    "Nature Metabolism",
+    "Nature Biomedical Engineering",
+    "Nature Computational Science",
+    "Nature Machine Intelligence",
+    "Nature Human Behaviour",
+    "Nature Human Behavior",
+    "Nature Food",
+    "Nature Synthesis",
+    "Physical Review Letters, APS",
+    "Science e123",
+    "Angewandte Chemie"
   ];
   for (const journal of truePositives) {
     assert.equal(isNatureIndex(journal), true, `Expected "${journal}" to match Nature Index`);
@@ -1566,7 +1685,20 @@ test("Nature Index matching accurately identifies top journals and strictly reje
     "Cell Press",
     "Cell Reports",
     "PLOS ONE",
-    "Nature and Science"
+    "Nature and Science",
+    "Nature Communications Biology",
+    "Nature Communications Engineering",
+    "Nature Methods Supplement",
+    "Nature Cancer Research",
+    "Communications Biology",
+    "Nature Reviews Cancer",
+    "Science Elsevier",
+    "Cell Wiley",
+    "Geology Elsevier",
+    "Inorganic Chemistry Elsevier",
+    "Cancer Research Elsevier",
+    "Physical Review Letters, Elsevier",
+    "Angewandte"
   ];
   for (const journal of trueNegatives) {
     assert.equal(isNatureIndex(journal), false, `Expected "${journal}" to NOT match Nature Index`);
@@ -1716,6 +1848,20 @@ test("Popup UI and citation parser support notes search, chips, and PubMed/NLM a
   assert.equal(formatGbtAuthor("Vaswani A"), "Vaswani A");
   assert.equal(formatGbtAuthor("Smith J."), "Smith J");
   assert.equal(formatGbtAuthor("Doe J R"), "Doe J R");
+  assert.equal(formatGbtAuthor("Vincent van der Berg"), "van der Berg V");
+  assert.equal(formatGbtAuthors(["Mary Jean van Loon"]), "van Loon M J");
+  assert.deepEqual([...core.citation.normalizeAuthors("Smith, J")], ["Smith, J"]);
+  assert.deepEqual([...core.citation.normalizeAuthors("Smith, J; Jones, K")], ["Smith, J", "Jones, K"]);
+  assert.deepEqual([...core.citation.normalizeAuthors("Smith, J, Jones, K")], ["Smith, J", "Jones, K"]);
+  assert.deepEqual([...core.citation.normalizeAuthors("Smith, J; Jones, K and Brown")], ["Smith, J", "Jones, K", "Brown"]);
+  const risAmpersand = core.citation.buildRisEntries([{ title: "Joint work", authors: ["A & B"], year: 2020 }]);
+  assert.match(risAmpersand, /AU  - A & B/);
+  assert.equal(core.citation.buildCslJson([{ title: "Undated", authors: ["Ada Lovelace"], year: "n.d." }])[0].issued, undefined);
+  assert.equal(core.citation.buildCslJson([{ title: "Dated", authors: ["Ada Lovelace"], year: 2024 }])[0].issued["date-parts"][0][0], 2024);
+  assert.equal(core.citation.cleanText("A&amp;B&nbsp;C"), "A&B C");
+  assert.equal(core.citation.decodeHtmlEntities("&#x110000;"), "&#x110000;");
+  const braced = core.citation.buildBibtexEntries([{ title: "100% {bad} A~B", authors: ["Ada Lovelace"], year: 2024 }]);
+  assert.match(braced, /100\\% \\{bad\\} A\\textasciitilde\{\}B/);
   assert.equal(formatGbtAuthors(["Vaswani A", "Shazeer N"]), "Vaswani A, Shazeer N");
 
   // Verify popup HTML markup contains notes quick filter and notes search placeholder

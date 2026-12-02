@@ -33,9 +33,14 @@
     if (!host) return "";
 
     const tldGroup = "go-jp|ac-jp|ac-uk|co-uk|edu-cn|org-cn|com-cn|gov-cn|com|org|net|gov|edu|jp|cn|de|nl|io|press|ch|fr|es|it|br|au|ca|info|int";
-    const isProxy = /[\w-]+\.(?:ezproxy|libproxy|proxy|idm\.oclc\.org|vpn|webvpn)\b/i.test(host) ||
-                    new RegExp(`-(?:${tldGroup})(?:-[sp])?\\.`, "i").test(host);
-    if (!isProxy) return host;
+    const strongProxy = /(?:^|\.)(?:ezproxy|libproxy|webvpn|idm\.oclc\.org|vpn)(?:\.|$)/i.test(host);
+    // A bare "proxy" label is the EZproxy infix only when a hyphenated publisher
+    // label is followed by an academic institution. status.proxy.com stays put.
+    const ezproxyInfix = new RegExp(
+      `^(?:[a-z0-9-]+-)+(?:${tldGroup})(?:-[sp])?\\.proxy\\.(?:[a-z0-9-]+\\.)*(?:edu|edu\\.cn|ac\\.uk|ac\\.jp|edu\\.au|edu\\.sg|ac\\.kr)(?:\\.|$)`,
+      "i"
+    ).test(host);
+    if (!strongProxy && !ezproxyInfix) return host;
 
     // Pattern 1: Hyphenated host with optional WebVPN -s/-p suffix:
     // e.g. "www-sciencedirect-com.libproxy.ucl.ac.uk" -> "www.sciencedirect.com"
@@ -229,14 +234,23 @@
     addDoiPdfAdapter("acs", host => host.includes("pubs.acs.org"), context => `${context.url.origin}/doi/pdf/${context.doi}`, "ACS DOI URL maps to /doi/pdf/{doi}", 94);
 
     add("rsc",
-      ({ host, path }) => host.includes("pubs.rsc.org") && /\/content\/articlelanding\//i.test(path),
-      context => profileWithDoi("rsc", context, [pdfCandidate(`${context.url.origin}${context.path.replace(/\/content\/articlelanding\//i, "/en/content/articlepdf/").replace(/^\/en\/en\//, "/en/")}`, "publisher-rule:rsc", "RSC article landing URL maps to article PDF", 92)]));
+      ({ host, path }) => (host === "rsc.org" || host.endsWith(".rsc.org")) && /\/content\/articlelanding\//i.test(path),
+      context => {
+        const origin = context.isProxy || context.url.hostname.includes("pubs.rsc.org")
+          ? context.url.origin
+          : "https://pubs.rsc.org";
+        const pdfPath = context.path.replace(/\/content\/articlelanding\//i, "/en/content/articlepdf/").replace(/^\/en\/en\//, "/en/");
+        return profileWithDoi("rsc", context, [pdfCandidate(`${origin}${pdfPath}`, "publisher-rule:rsc", "RSC article landing URL maps to article PDF", 92)]);
+      });
 
     add("ieee",
-      ({ host }) => host.includes("ieeexplore.ieee.org"),
+      ({ host }) => host === "ieee.org" || host.endsWith(".ieee.org"),
       context => {
         const number = context.path.match(/\/document\/(\d+)/i)?.[1] || `${context.path}${context.url.search}`.match(/[?&]arnumber=(\d+)/i)?.[1];
-        return profileWithDoi("ieee", context, number ? [pdfCandidate(`${context.url.origin}/stamp/stamp.jsp?tp=&arnumber=${number}`, "publisher-rule:ieee", "IEEE document URL maps to stamp PDF viewer", 90, { confidence: "medium" })] : []);
+        const origin = context.isProxy || context.url.hostname.includes("ieeexplore.ieee.org")
+          ? context.url.origin
+          : "https://ieeexplore.ieee.org";
+        return profileWithDoi("ieee", context, number ? [pdfCandidate(`${origin}/stamp/stamp.jsp?tp=&arnumber=${number}`, "publisher-rule:ieee", "IEEE document URL maps to stamp PDF viewer", 90, { confidence: "medium" })] : []);
       });
 
     add("sciencedirect",
@@ -265,7 +279,7 @@
         pdfCandidate(`${context.url.origin}/doi/epdf/${context.doi}`, "publisher-rule:tandf", "Taylor & Francis DOI URL maps to /doi/epdf/{doi}", 91)
       ]));
     add("arxiv",
-      ({ host, path }) => host === "arxiv.org" && /^\/abs\/[^/?#]+/i.test(path),
+      ({ host, path }) => (host === "arxiv.org" || host === "www.arxiv.org") && /^\/abs\/[^/?#]+/i.test(path),
       context => profileWithDoi("arxiv", context, [pdfCandidate(`${context.url.origin}${context.path.replace(/^\/abs\//i, "/pdf/")}`, "publisher-rule:arxiv", "arXiv abstract URL maps to /pdf/", 98)]));
 
     add("openreview",
@@ -401,7 +415,7 @@
       ({ host }) => host.includes("europepmc.org"),
       context => {
         const candidates = [];
-        if (/\/article\/(?:PMC|MED)\//i.test(context.path)) {
+        if (/\/article\/(?:PMC|MED)\//i.test(context.path) || /\/articles\/PMC\d+/i.test(context.path)) {
           candidates.push(pdfCandidate(`${context.url.origin}${context.path.replace(/\/$/, "")}?pdf=render`, "publisher-rule:europepmc", "Europe PMC article maps to ?pdf=render", 91));
         }
         return profileWithDoi("europepmc", context, candidates);
@@ -454,7 +468,7 @@
       ["figshare", "figshare.com"], ["scielo", "scielo."], ["doaj", "doaj.org"],
       ["projecteuclid", "projecteuclid.org"], ["jama", "jamanetwork.com"],
       ["aacr", "aacrjournals.org"], ["rupress", "rupress.org"], ["jci", "jci.org"],
-      ["optica", "optica.org"], ["aaai", "aaai.org"]
+      ["optica", "optica.org"], ["aaai", "aaai.org"], ["scitation", "scitation.org"]
     ];
     pureMetadataHosts.forEach(([id, hostname]) => add(id,
       ({ host }) => host.includes(hostname),
@@ -510,7 +524,6 @@
         const candidates = [];
         if (pii) {
           candidates.push(pdfCandidate(`${context.url.origin}/action/showPdf?pii=${pii}`, "publisher-rule:cell", "Cell Press PII maps to showPdf", 95));
-          candidates.push(pdfCandidate(`${context.url.origin}${context.path.replace(/\/(?:fulltext|abstract|pdfExtended)\//i, "/pdf/")}.pdf`, "publisher-rule:cell", "Cell Press article maps to /pdf/", 93));
         }
         return profileWithDoi("cell", context, candidates);
       });
@@ -519,13 +532,15 @@
       ({ host, path }) => host.includes("thelancet.com") && (/\/article\/PII/i.test(path) || /\/(?:fulltext|abstract)/i.test(path)),
       context => {
         const piiMatch = context.path.match(/\/article\/PII([^/?#]+)/i);
-        const candidates = [
-          pdfCandidate(`${context.url.origin}${context.path.replace(/\/(?:fulltext|abstract)\/?$/i, "/pdf")}`, "publisher-rule:thelancet", "The Lancet article maps to /pdf", 95)
-        ];
+        const rewritten = context.path.replace(/\/(?:fulltext|abstract)\/?$/i, "/pdf");
+        const candidates = [];
         if (piiMatch) {
           const rawPii = piiMatch[1];
           const pii = rawPii.startsWith("S") ? rawPii : `S${rawPii}`;
-          candidates.push(pdfCandidate(`${context.url.origin}/action/showPdf?pii=${pii}`, "publisher-rule:thelancet", "The Lancet PII maps to showPdf", 93));
+          candidates.push(pdfCandidate(`${context.url.origin}/action/showPdf?pii=${pii}`, "publisher-rule:thelancet", "The Lancet PII maps to showPdf", 95));
+        }
+        if (rewritten !== context.path) {
+          candidates.push(pdfCandidate(`${context.url.origin}${rewritten}`, "publisher-rule:thelancet", "The Lancet article maps to /pdf", 90));
         }
         return profileWithDoi("thelancet", context, candidates);
       });
@@ -566,6 +581,7 @@
           ...COMMON_METADATA_SELECTORS,
           { name: "title", selector: ".detailTitle, .title" },
           { name: "doi", selector: ".doi-link, a[href*='doi.org']" },
+          { name: "author", selector: ".author, .authors" },
           { name: "abstract", selector: ".abstract, .summary" }
         ]
       }));
